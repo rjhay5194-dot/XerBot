@@ -352,6 +352,11 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt AIM_FAST_START = opt("aimfaststart", "aim_fast_start", 0.12, 0.02, 0.5, false, "target speed across the bot's view (blocks per tick) where the fast-target aim penalty starts (walking sideways is about 0.2)");
    static final PvpBotMod.Opt AIM_FAST_MAX = opt("aimfastmax", "aim_fast_max", 14.0, 1.0, 40.0, false, "largest random aim error in degrees the fast-target penalty adds");
    static final PvpBotMod.Opt AIM_ADAPT = opt("aimadapt", "aim_adapt", 50.0, 0.0, 100.0, false, "after 2 missed swings at a fast target the bot slows down (stops sprinting) and tightens its aim: percent of the penalty removed for 1.5 seconds");
+   static final PvpBotMod.Opt AIM_BODY = opt("aimbody", "aim_body", 1.0, 0.0, 1.0, true, "the crosshair does not always follow the target's eyes: it stays at the bot's own eye height inside the target's body (so a jump does not drag the aim up), goes to the feet when the target stands on higher ground and to the body when it is 2+ blocks higher in the air");
+   static final PvpBotMod.Opt REACH_EDGE = opt("reachedge", "reach_edge_aim", 1.0, 0.0, 1.0, true, "beyond reachedgedist the bot aims at the near edge of the target's hitbox (closest point) instead of its middle, so far swings still connect");
+   static final PvpBotMod.Opt REACH_EDGE_DIST = opt("reachedgedist", "reach_edge_dist", 2.2, 1.0, 4.0, false, "blocks: the edge aim starts from this distance");
+   static final PvpBotMod.Opt PREAIM = opt("preaim", "pre_aim_corner", 1.0, 0.0, 1.0, true, "when the bot cannot see the target (around a corner or wall) the crosshair parks at the corner the target must come around, at the bot's own eye height");
+   static final PvpBotMod.Opt KB_LEAD = opt("kblead", "knock_lead_ticks", 3.0, 0.0, 8.0, false, "just after the bot's own hit the aim leads where the knocked target is heading (ticks of its measured speed, 0 = off)");
    static final PvpBotMod.Opt SNAP_STRAFE = opt("snapstrafe", "snap_strafe", 1.0, 0.0, 1.0, true, "sometimes the bot snap-strafes: right, left, right... switching side every 8-10 ticks (no crits, no jumps while it does), sometimes with a short backward step before the next side");
    static final PvpBotMod.Opt SNAP_STRAFE_CHANCE = opt("snapstrafechance", "snap_strafe_chance", 12.0, 0.0, 100.0, false, "percent chance, rolled every 5 ticks while the bot is close to the target, that a snap-strafe burst starts");
    static final PvpBotMod.Opt SNAP_STRAFE_MIN = opt("snapstrafemin", "snap_strafe_min", 8.0, 3.0, 30.0, false, "shortest ticks one side of the snap strafe is held");
@@ -5348,6 +5353,87 @@ final class BotSupport {
       return e;
    }
 
+   // ---- aim point: not always the eyes
+
+   /** the height the crosshair goes to: bot's own eye height clamped into the body, feet on higher ground, body when far above. */
+   static double aimY(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      if (!PvpBotMod.AIM_BODY.on()) {
+         return target.getEyeY();
+      }
+
+      double ty = target.getY();
+      double h = target.getHeight();
+      double rel = ty - bot.getY();
+      boolean air = !target.isOnGround() && !target.isClimbing() && !target.isTouchingWater();
+      if (rel >= 0.9 && !air) {
+         return ty + 0.35; // standing on higher ground: the feet are what the bot can reach
+      }
+
+      if (rel >= 2.0) {
+         return ty + h * 0.5; // 2+ blocks higher in the air: the body
+      }
+
+      return Math.max(ty + 0.35, Math.min(ty + h - 0.12, bot.getEyeY()));
+   }
+
+   /** horizontal aim: the near edge of the hitbox when far, else the middle. */
+   static double[] aimXZ(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      double dx = target.getX() - bot.getX();
+      double dz = target.getZ() - bot.getZ();
+      if (!PvpBotMod.REACH_EDGE.on() || Math.sqrt(dx * dx + dz * dz) < PvpBotMod.REACH_EDGE_DIST.value) {
+         return new double[]{target.getX(), target.getZ()};
+      }
+
+      Box bb = target.getBoundingBox();
+      double cx = Math.max(bb.minX + 0.1, Math.min(bb.maxX - 0.1, bot.getX()));
+      double cz = Math.max(bb.minZ + 0.1, Math.min(bb.maxZ - 0.1, bot.getZ()));
+      return new double[]{cx, cz};
+   }
+
+   static boolean aimIsEyes(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      double[] xz = aimXZ(bot, target);
+      return Math.abs(aimY(bot, target) - target.getEyeY()) < 0.1 && Math.abs(xz[0] - target.getX()) < 0.05 && Math.abs(xz[1] - target.getZ()) < 0.05;
+   }
+
+   /** exact look command at the aim point; the old eyes command when the aim point is the eyes anyway. */
+   static String preciseLookCmd(String name, ServerPlayerEntity bot, ServerPlayerEntity target, boolean instant) {
+      String tn = target.getName().getString();
+      if (aimIsEyes(bot, target)) {
+         return instant ? "player " + name + " look upon " + tn + " eyes" : lookCmd(name, tn);
+      }
+
+      double[] xz = aimXZ(bot, target);
+      return "player " + name + " look at " + fmt(xz[0]) + " " + fmt(aimY(bot, target)) + " " + fmt(xz[1]);
+   }
+
+   /** the target is behind a wall: park the crosshair at the corner it must come around. Null when it is visible or the pre-aim is off. */
+   static String cornerCmd(String name, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      if (!PvpBotMod.PREAIM.on() || bot.canSee(target)) {
+         return null;
+      }
+
+      Vec3d eye = bot.getEyePos();
+      Vec3d to = new Vec3d(target.getX(), target.getEyeY(), target.getZ());
+      net.minecraft.util.hit.BlockHitResult hit = sw(bot).raycast(
+         new net.minecraft.world.RaycastContext(eye, to, net.minecraft.world.RaycastContext.ShapeType.COLLIDER, net.minecraft.world.RaycastContext.FluidHandling.NONE, bot)
+      );
+      if (hit.getType() == net.minecraft.util.hit.HitResult.Type.MISS) {
+         return null;
+      }
+
+      Vec3d h = hit.getPos();
+      Vec3d dir = to.subtract(eye);
+      double l = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
+      if (l < 0.5) {
+         return null;
+      }
+
+      // a little past the wall hit toward the target's side, at the bot's own eye height
+      double px = h.x + dir.x / l * 0.4 + target.getVelocity().x * 3.0;
+      double pz = h.z + dir.z / l * 0.4 + target.getVelocity().z * 3.0;
+      return "player " + name + " look at " + fmt(px) + " " + fmt(eye.y) + " " + fmt(pz);
+   }
+
    static String aimCmd(String name, ServerPlayerEntity bot, ServerPlayerEntity target, PvpBotMod.Fight f) {
       double fast = aimFastFactor(f, bot, target);
       double w = PvpBotMod.WOBBLE.value;
@@ -5381,15 +5467,22 @@ final class BotSupport {
       if (nowT < f.surpriseCatchUntil && Math.abs(sdiff) > 3.0) {
          // then it turns back in a few quick steps instead of locking on at once
          double ny = bot.getYaw() + Math.max(-22.0, Math.min(22.0, sdiff));
-         double sdy = target.getEyeY() - bot.getEyeY();
+         double sdy = aimY(bot, target) - bot.getEyeY();
          double sp = -Math.toDegrees(Math.atan2(sdy, Math.max(0.1, shl)));
          return "player " + name + " look " + String.format(Locale.ROOT, "%.1f %.1f", ny, sp);
+      }
+
+      if (shl > 2.5) {
+         String corner = cornerCmd(name, bot, target);
+         if (corner != null) {
+            return corner;
+         }
       }
 
       if (PvpBotMod.CLOSE_AIM.value > 0.0 && shl < PvpBotMod.CLOSE_AIM.value * (fast > 0.3 ? 0.35 : 1.0)) {
          // point-blank: lock on exactly, at once (leading, turn limits, spread and overshoot only make it miss a target circling at 0.5 blocks)
          f.overshotLast = false;
-         return "player " + name + " look upon " + target.getName().getString() + " eyes";
+         return preciseLookCmd(name, bot, target, true);
       }
 
       String turning = limitedTurn(name, bot, target);
@@ -5402,11 +5495,28 @@ final class BotSupport {
          && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.OVERSHOOT_CHANCE.value;
       Vec3d lagVel = target.getVelocity();
       boolean lagging = PvpBotMod.TRACK_LAG.value > 0.0 && lagVel.x * lagVel.x + lagVel.z * lagVel.z > 0.0144;
-      if (w <= 0.0 && !leading && !spread && !overshootRoll && !f.overshotLast && !lagging && fast <= 0.05) {
+      boolean kbLead = PvpBotMod.KB_LEAD.value > 0.0 && nowT - f.lastLanded <= 6 && Math.hypot(f.tvx, f.tvz) > 0.06;
+      boolean custom = !aimIsEyes(bot, target) || kbLead;
+      if (w <= 0.0 && !leading && !spread && !overshootRoll && !f.overshotLast && !lagging && fast <= 0.05 && !custom) {
          return lookCmd(name, target.getName().getString());
       } else {
-         double tx = target.getX();
-         double tz = target.getZ();
+         double[] axz = aimXZ(bot, target);
+         double tx = axz[0];
+         double tz = axz[1];
+         if (kbLead) {
+            // just hit it: aim where the knocked target is heading
+            double kx = f.tvx * PvpBotMod.KB_LEAD.value;
+            double kz = f.tvz * PvpBotMod.KB_LEAD.value;
+            double km = Math.sqrt(kx * kx + kz * kz);
+            if (km > 2.0) {
+               kx *= 2.0 / km;
+               kz *= 2.0 / km;
+            }
+
+            tx += kx;
+            tz += kz;
+         }
+
          if (leading) {
             Vec3d vel = target.getVelocity();
             double lvx = vel.x;
@@ -5444,7 +5554,7 @@ final class BotSupport {
          double dz = tz - bot.getZ();
          double targetY = (spread
             ? target.getY() + ThreadLocalRandom.current().nextDouble() * Math.max(0.1, target.getHeight() - 0.2)
-            : target.getEyeY()) + fastLagY;
+            : aimY(bot, target)) + fastLagY;
          double dy = targetY - bot.getEyeY();
          double yaw = Math.toDegrees(Math.atan2(-dx, dz));
          double pitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
@@ -5475,7 +5585,7 @@ final class BotSupport {
             pitch = bot.getPitch() + (pitch - bot.getPitch()) * kf;
          }
 
-         if (aimT > 0 && PvpBotMod.AIM_VARY.on()) {
+         if (aimT > 0 && (PvpBotMod.AIM_VARY.on() || custom)) {
             double k = 1.0 / (aimT + 1.0);
             double dyaw = (yaw - bot.getYaw()) % 360.0;
             if (dyaw > 180.0) {
@@ -9773,7 +9883,9 @@ final class Fighting {
       double fastAim = f.lastBot != null ? BotSupport.aimFastFactor(f, f.lastBot, target) : 0.0;
       if (PvpBotMod.PRECISION_LOCK.on() && fastAim <= 0.15) {
          if (f.lastBot != null && PvpBotMod.CLOSE_AIM.value > 0.0 && BotSupport.reachDistance(f.lastBot, target) <= PvpBotMod.CLOSE_AIM.value) {
-            BotSupport.run(server, "player " + name + " look upon " + target.getName().getString() + " eyes");
+            BotSupport.run(server, BotSupport.preciseLookCmd(name, f.lastBot, target, true));
+         } else if (f.lastBot != null) {
+            BotSupport.run(server, BotSupport.preciseLookCmd(name, f.lastBot, target, false));
          } else {
             BotSupport.run(server, BotSupport.lookCmd(name, target.getName().getString()));
          }
@@ -19746,7 +19858,7 @@ final class Gui {
       cat("Wind & Mace", "windclimb", "windclimbheight", "windmacechance", "windmacehearts", "windmacecooldown", "finishmacechance", "adapthits", "adaptmacechance", "adaptmacemin", "adaptmacemax", "windjumpdelay", "windjumpchance", "macetrade", "maceoutnumbered", "maceoutnumberedcount", "maceoutnumberedboost", "healabort", "windcounter", "windcounterchance", "windcounterrange", "windcountercooldown", "macefear", "macefearrun", "macefearradius", "macefeardist");
       cat("Mace Pressure", "macefinishaggro", "macefinishhearts", "macetotem", "maceretry", "maceretrymax", "macechaingap", "macepressure", "macepressurerange", "webmace", "macekeepdist", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax", "divelead");
       cat("Opening", "opening", "openingdist", "openwait", "openwebchance", "openwebcount");
-      cat("Human", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds");
+      cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds");
       cat("Eating", "mirrorheal", "mirrorfightdist", "healpressure", "healpressureweb", "healpressureback");
       cat("Sword Tech", "jrhit", "jrhitchance", "jrhitlate");
       cat("Eating", "knockeat", "knockeatchance", "knockeatmin", "knockeatmax", "cocoonmindist");
