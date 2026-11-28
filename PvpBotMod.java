@@ -289,7 +289,7 @@ public class PvpBotMod implements ModInitializer {
       "hitlavaticks", "hit_lava_ticks", 15.0, 2.0, 100.0, false, "ticks the hit-lava stays down before the bot picks it up again"
    );
    static final PvpBotMod.Opt STRAFE = opt("strafe", "strafe", 1.0, 0.0, 1.0, true, "strafe left/right while close to the target");
-   static final PvpBotMod.Opt STRAFE_TICKS = opt("strafeticks", "strafe_ticks", 12.0, 2.0, 40.0, false, "base ticks between strafe-side re-rolls");
+   static final PvpBotMod.Opt STRAFE_TICKS = opt("strafeticks", "strafe_hold_ticks", 6.0, 2.0, 40.0, false, "base ticks between strafe-side re-rolls");
    static final PvpBotMod.Opt BACKAWAY_CHANCE = opt(
       "backawaychance", "backaway_chance", 60.0, 0.0, 100.0, false, "percent chance to back away briefly after each landed hit (hit, back away, hit, repeat)"
    );
@@ -357,10 +357,10 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt REACH_EDGE_DIST = opt("reachedgedist", "reach_edge_dist", 2.2, 1.0, 4.0, false, "blocks: the edge aim starts from this distance");
    static final PvpBotMod.Opt PREAIM = opt("preaim", "pre_aim_corner", 1.0, 0.0, 1.0, true, "when the bot cannot see the target (around a corner or wall) the crosshair parks at the corner the target must come around, at the bot's own eye height");
    static final PvpBotMod.Opt KB_LEAD = opt("kblead", "knock_lead_ticks", 3.0, 0.0, 8.0, false, "just after the bot's own hit the aim leads where the knocked target is heading (ticks of its measured speed, 0 = off)");
-   static final PvpBotMod.Opt SNAP_STRAFE = opt("snapstrafe", "snap_strafe", 1.0, 0.0, 1.0, true, "sometimes the bot snap-strafes: right, left, right... switching side every 8-10 ticks (no crits, no jumps while it does), sometimes with a short backward step before the next side");
+   static final PvpBotMod.Opt SNAP_STRAFE = opt("snapstrafe", "snap_strafe", 1.0, 0.0, 1.0, true, "sometimes the bot snap-strafes: right, left, right... switching side every 5-6 ticks (no crits, no jumps while it does), sometimes with a short backward step before the next side");
    static final PvpBotMod.Opt SNAP_STRAFE_CHANCE = opt("snapstrafechance", "snap_strafe_chance", 12.0, 0.0, 100.0, false, "percent chance, rolled every 5 ticks while the bot is close to the target, that a snap-strafe burst starts");
-   static final PvpBotMod.Opt SNAP_STRAFE_MIN = opt("snapstrafemin", "snap_strafe_min", 8.0, 3.0, 30.0, false, "shortest ticks one side of the snap strafe is held");
-   static final PvpBotMod.Opt SNAP_STRAFE_MAX = opt("snapstrafemax", "snap_strafe_max", 10.0, 3.0, 30.0, false, "longest ticks one side of the snap strafe is held");
+   static final PvpBotMod.Opt SNAP_STRAFE_MIN = opt("snapstrafemin", "snap_strafe_hold_min", 5.0, 3.0, 30.0, false, "shortest ticks one side of the snap strafe is held");
+   static final PvpBotMod.Opt SNAP_STRAFE_MAX = opt("snapstrafemax", "snap_strafe_hold_max", 6.0, 3.0, 30.0, false, "longest ticks one side of the snap strafe is held");
    static final PvpBotMod.Opt SNAP_STRAFE_COUNT = opt("snapstrafecount", "snap_strafe_count", 5.0, 2.0, 12.0, false, "most side switches in one snap-strafe burst (the real number is random between 2 and this)");
    static final PvpBotMod.Opt SNAP_STRAFE_BACK = opt("snapstrafeback", "snap_strafe_back", 40.0, 0.0, 100.0, false, "percent chance a side switch adds a short backward step before the bot goes forward again on the next side");
    static final PvpBotMod.Opt SNAP_STRAFE_RANGE = opt("snapstraferange", "snap_strafe_range", 5.0, 2.0, 8.0, false, "the snap strafe only runs within this many blocks of the target");
@@ -375,6 +375,15 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt STAP_CRIT_MIN = opt("stapcritmin", "s_tap_crit_min", 1.0, 1.0, 5.0, false, "fewest crits in the close-in run after a far knockback");
    static final PvpBotMod.Opt STAP_CRIT_MAX = opt("stapcritmax", "s_tap_crit_max", 3.0, 1.0, 5.0, false, "most crits in the close-in run after a far knockback");
    static final PvpBotMod.Opt STAP_MIX = opt("stapmix", "s_tap_mix", 50.0, 0.0, 100.0, false, "percent chance for a crit run (instead of an S-tap) when the bot holds cobwebs or a shield");
+   static final PvpBotMod.Opt WTAP = opt("wtap", "w_tap", 1.0, 0.0, 1.0, true, "W-tap: after a sword or axe hit the bot lets go of forward for a moment, then presses forward and sprint again");
+   static final PvpBotMod.Opt WTAP_CHANCE = opt("wtapchance", "w_tap_chance", 50.0, 0.0, 100.0, false, "percent of hits that use a W-tap instead of an S-tap (always a W-tap if stap is off)");
+   static final PvpBotMod.Opt WTAP_MIN = opt("wtapmin", "w_tap_min", 1.0, 1.0, 6.0, false, "shortest W-tap (ticks without forward)");
+   static final PvpBotMod.Opt WTAP_MAX = opt("wtapmax", "w_tap_max", 2.0, 1.0, 6.0, false, "longest W-tap (ticks without forward)");
+   static final PvpBotMod.Opt MISS_STRAFE = opt("missstrafe", "miss_strafe", 2.0, 0.0, 6.0, false, "the bot does not strafe until it has missed this many hits since it started this approach (0 = strafe any time)");
+   static final PvpBotMod.Opt SPEED_STRAFE = opt("speedstrafe", "speed_strafe_hold", 50.0, 20.0, 100.0, false, "with a Speed effect, each strafe key is held for this percent of the normal ticks (100 = no change)");
+   static final PvpBotMod.Opt KEEP_ONLY_WEB = opt("keeponlyweb", "keep_distance_only_web", 1.0, 0.0, 1.0, true, "stay on the target: keep a distance (and back away after hits) only while the target is stuck in a web");
+   static final PvpBotMod.Opt CALM_HEAL = opt("calmheal", "calm_heal", 1.0, 0.0, 1.0, true, "calm healing: eat while facing the target, backing up and strafing without jumping; no panic running; one golden apple unless health is still critical");
+   static final PvpBotMod.Opt HEAL_LEAD_FLOOR = opt("healleadfloor", "heal_lead_floor_hearts", 3.0, 0.0, 10.0, false, "calm healing: above this many hearts the bot does not heal while it has more health than the target or still has regeneration");
    static final PvpBotMod.Opt TRAP = opt("trapcombo", "trap_combo_chance", 35.0, 0.0, 100.0, false, "percent chance that a wall web becomes the trap combo: head web, planks around it, then crouching crits");
    static final PvpBotMod.Opt TRAP_COOLDOWN = opt("trapcooldown", "trap_combo_cooldown", 300.0, 20.0, 1200.0, false, "ticks before the trap combo can run again");
    static final PvpBotMod.Opt TRAP_GAP_MIN = opt("trapgapmin", "trap_gap_min", 1.0, 0.5, 3.0, false, "blocks: closest gap the crouching bot keeps from the boxed-in target");
@@ -542,7 +551,7 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt APPROACH_STRAFE_DIST = opt("approachstrafedist", "approach_strafe_dist", 18.0, 6.0, 60.0, false, "blocks within which the approach strafe starts");
    static final PvpBotMod.Opt APPROACH_STRAFE_STOP = opt("approachstrafestop", "approach_strafe_stop", 4.0, 2.0, 10.0, false, "blocks from the target where the approach strafe stops and the bot goes straight in");
    static final PvpBotMod.Opt APPROACH_STRAFE_CHANCE = opt("approachstrafechance", "approach_strafe_chance", 85.0, 0.0, 100.0, false, "percent chance a run at the target uses the approach strafe");
-   static final PvpBotMod.Opt APPROACH_STRAFE_HOLD = opt("approachstrafehold", "approach_strafe_hold", 14.0, 4.0, 60.0, false, "ticks one side is held before the approach strafe switches side");
+   static final PvpBotMod.Opt APPROACH_STRAFE_HOLD = opt("approachstrafehold", "approach_strafe_hold_ticks", 7.0, 4.0, 60.0, false, "ticks one side is held before the approach strafe switches side");
    static final PvpBotMod.Opt HIT_CROUCH_CHANCE = opt("hitcrouch", "hit_crouch_chance", 25.0, 0.0, 100.0, false, "percent chance the bot crouches for a moment right after it lands a hit");
    static final PvpBotMod.Opt HIT_CROUCH_TICKS = opt("hitcrouchticks", "hit_crouch_ticks", 6.0, 2.0, 30.0, false, "about how many ticks a crouch after a hit lasts");
    static final PvpBotMod.Opt HEAD_WEB_WATER = opt("headwebwater", "head_web_water", 1.0, 0.0, 1.0, true, "a bot with a web on its head (and a water bucket) places water beside it first; if the web is still there after headwebwaterticks it breaks it with its weapon while crouching");
@@ -1215,12 +1224,12 @@ public class PvpBotMod implements ModInitializer {
    };
    // the last four columns are: elytrachance, elytraburstchance, divelead, pathdelay
    static final double[][] PRESETS = new double[][]{
-      {8.0, 8.0, 16.0, 0.0, 0.0, 14.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 30.0, 6.0, 0.0, 0.0, 5.0, 10.0, 1.0, 0.0, 0.0, 0.0, 40.0},
-      {5.0, 5.0, 10.0, 10.0, 1.0, 16.0, 20.0, 10.0, 0.0, 3.0, 0.0, 5.0, 5.0, 20.0, 10.0, 25.0, 20.0, 4.0, 30.0, 0.0, 5.0, 14.0, 1.2, 10.0, 25.0, 2.0, 28.0},
-      {3.0, 3.0, 7.0, 25.0, 1.0, 12.0, 45.0, 25.0, 1.0, 5.0, 1.0, 15.0, 20.0, 45.0, 35.0, 55.0, 10.0, 2.0, 60.0, 1.0, 6.0, 20.0, 1.5, 25.0, 50.0, 4.0, 18.0},
-      {2.0, 1.0, 4.0, 45.0, 1.0, 9.0, 65.0, 40.0, 1.0, 6.0, 1.0, 25.0, 35.0, 65.0, 60.0, 75.0, 4.0, 1.0, 80.0, 1.0, 7.0, 20.0, 1.5, 40.0, 70.0, 5.0, 14.0},
-      {1.0, 0.0, 2.0, 70.0, 1.0, 6.0, 85.0, 60.0, 1.0, 7.0, 1.0, 35.0, 55.0, 85.0, 85.0, 90.0, 1.0, 0.0, 95.0, 1.0, 8.0, 18.0, 1.5, 60.0, 85.0, 6.0, 10.0},
-      {0.0, 0.0, 0.0, 100.0, 1.0, 6.0, 100.0, 80.0, 1.0, 7.0, 1.0, 50.0, 100.0, 100.0, 100.0, 100.0, 0.0, 0.0, 100.0, 1.0, 8.0, 12.0, 1.5, 80.0, 100.0, 8.0, 10.0}
+      {8.0, 8.0, 16.0, 0.0, 0.0, 7.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 30.0, 6.0, 0.0, 0.0, 5.0, 10.0, 1.0, 0.0, 0.0, 0.0, 40.0},
+      {5.0, 5.0, 10.0, 10.0, 1.0, 8.0, 20.0, 10.0, 0.0, 3.0, 0.0, 5.0, 5.0, 20.0, 10.0, 25.0, 20.0, 4.0, 30.0, 0.0, 5.0, 14.0, 1.2, 10.0, 25.0, 2.0, 28.0},
+      {3.0, 3.0, 7.0, 25.0, 1.0, 6.0, 45.0, 25.0, 1.0, 5.0, 1.0, 15.0, 20.0, 45.0, 35.0, 55.0, 10.0, 2.0, 60.0, 1.0, 6.0, 20.0, 1.5, 25.0, 50.0, 4.0, 18.0},
+      {2.0, 1.0, 4.0, 45.0, 1.0, 5.0, 65.0, 40.0, 1.0, 6.0, 1.0, 25.0, 35.0, 65.0, 60.0, 75.0, 4.0, 1.0, 80.0, 1.0, 7.0, 20.0, 1.5, 40.0, 70.0, 5.0, 14.0},
+      {1.0, 0.0, 2.0, 70.0, 1.0, 4.0, 85.0, 60.0, 1.0, 7.0, 1.0, 35.0, 55.0, 85.0, 85.0, 90.0, 1.0, 0.0, 95.0, 1.0, 8.0, 18.0, 1.5, 60.0, 85.0, 6.0, 10.0},
+      {0.0, 0.0, 0.0, 100.0, 1.0, 4.0, 100.0, 80.0, 1.0, 7.0, 1.0, 50.0, 100.0, 100.0, 100.0, 100.0, 0.0, 0.0, 100.0, 1.0, 8.0, 12.0, 1.5, 80.0, 100.0, 8.0, 10.0}
    };
    static String difficultyName = "normal";
    static final String[] PLAYSTYLE_NAMES = new String[]{"aggressive", "defensive", "pressure"};
@@ -1375,6 +1384,7 @@ public class PvpBotMod implements ModInitializer {
       });
       ServerLifecycleEvents.SERVER_STOPPED.register((ServerStopped)server -> {
          flushLog();
+         NetSim.reset();
          Kits.clearMemory();
          Practice.active = false;
          BOTS.clear();
@@ -1548,6 +1558,20 @@ public class PvpBotMod implements ModInitializer {
                   .then(
                      CommandManager.argument("ms", IntegerArgumentType.integer(0, 1000))
                         .executes(ctx -> ping(ctx, StringArgumentType.getString(ctx, "name"), IntegerArgumentType.getInteger(ctx, "ms")))
+                  )
+            )
+      );
+      root.then(
+         CommandManager.literal("netsim")
+            .executes(NetSim::status)
+            .then(CommandManager.literal("off").executes(NetSim::off))
+            .then(CommandManager.literal("status").executes(NetSim::status))
+            .then(
+               CommandManager.argument("ms", IntegerArgumentType.integer(0, 1000))
+                  .executes(ctx -> NetSim.start(ctx, IntegerArgumentType.getInteger(ctx, "ms"), IntegerArgumentType.getInteger(ctx, "ms")))
+                  .then(
+                     CommandManager.argument("botms", IntegerArgumentType.integer(0, 1000))
+                        .executes(ctx -> NetSim.start(ctx, IntegerArgumentType.getInteger(ctx, "ms"), IntegerArgumentType.getInteger(ctx, "botms")))
                   )
             )
       );
@@ -2047,7 +2071,7 @@ public class PvpBotMod implements ModInitializer {
          "/pvpbot spawn <name> [kit]     |    mass_spawn <count> [team] [kit]     |    adopt <name>",
          "Kits: /pvpbot kit save|savebot|delete|rename|list|show|copy|export|import|clear|give|random  (give <kit> [bot | team <team>] wipes first; menu: /pvpbot gui -> Kits). Settings: kitrespawn, kitrepair. Mending repair run: expbottle, expbottlethreshold, mendpieces, mendrunrange, mendstop, mendretry, mendinterval. Also lowfightchance, finishmacechance, fallbackchance, predictwebchance/predictwebcooldown and the adaptation spam (adapthits, adaptmacechance, adaptmacemin, adaptmacemax).",
          "/pvpbot fight <name> [target]    |    stop <name>    |   remove <name>    |    clear    |    list",
-         "/pvpbot status <name>    |    ping <name> <ms>    |    reload    |    options    |    gui",
+         "/pvpbot netsim <ms> [botms] simulates server ping for you and the bots (netsim off to stop)    |    status <name>    |    ping <name> <ms>    |    reload    |    options    |    gui",
          "/pvpbot test elytramace [bot]  runs the wind launch + elytra glide + mace smash once (needs wind charge, mace, elytra)",
          "/pvpbot ffa start [teams]    |    ffa stop    |    ffa restart    |    ffa stats",
          "/pvpbot difficulty <1-6 or beginner/easy/normal/hard/insane/perfect> (perfect is brutal)",
@@ -2806,6 +2830,16 @@ public class PvpBotMod implements ModInitializer {
       int snapUntil, snapNext, snapLeft, snapDir, snapBackUntil, snapCool;
       int kbHoldUntil, kbPrevHurt;
       boolean stapPending;
+      boolean wtapPending;
+      boolean tapSkip;
+      int wtapCheck;
+      int wtapUntil;
+      int calmNext;
+      int calmDir;
+      int calmAxis = 9;
+      int speedCircleNext;
+      int approachMisses;
+      int circleSwitch;
       int stapCheck, stapUntil, stapCritLeft, stapCritUntil;
       double stapX, stapZ;
       boolean trapArmed, trapUnsneak;
@@ -3139,6 +3173,13 @@ public class PvpBotMod implements ModInitializer {
          this.hitsStreak = 0;
          this.hitsThreshold = -1;
          this.eatHunger = false;
+         this.wtapPending = false;
+         this.wtapUntil = 0;
+         this.tapSkip = false;
+         this.calmNext = 0;
+         this.calmDir = 0;
+         this.calmAxis = 9;
+         this.approachMisses = 0;
          this.webtrapStage = 0;
          this.windStage = 0;
          this.windLoop = false;
@@ -3402,6 +3443,357 @@ public class PvpBotMod implements ModInitializer {
          this.pos = pos;
          this.expireTick = expireTick;
       }
+   }
+}
+
+/** holds one connection's packets for half the simulated ping in each direction, never changing their order. */
+final class NetDelay extends io.netty.channel.ChannelDuplexHandler {
+   private static final class Line {
+      final java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
+      long lastDue;
+   }
+
+   private final Line in = new Line();
+   private final Line out = new Line();
+   volatile long oneWayNanos;
+
+   private void add(io.netty.channel.ChannelHandlerContext ctx, Line line, Runnable task) {
+      if (this.oneWayNanos <= 0L && line.queue.isEmpty()) {
+         task.run();
+         return;
+      }
+
+      long now = System.nanoTime();
+      line.lastDue = Math.max(line.lastDue, now + this.oneWayNanos);
+      line.queue.add(task);
+      // every timer releases the oldest packet, so the order can never change
+      ctx.executor().schedule(() -> {
+         Runnable next = line.queue.poll();
+         if (next != null) {
+            next.run();
+         }
+      }, Math.max(0L, line.lastDue - now), java.util.concurrent.TimeUnit.NANOSECONDS);
+   }
+
+   private static void drain(Line line) {
+      Runnable next;
+      while ((next = line.queue.poll()) != null) {
+         next.run();
+      }
+   }
+
+   @Override
+   public void channelRead(io.netty.channel.ChannelHandlerContext ctx, Object msg) {
+      this.add(ctx, this.in, () -> ctx.fireChannelRead(msg));
+   }
+
+   @Override
+   public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg, io.netty.channel.ChannelPromise promise) {
+      this.add(ctx, this.out, () -> ctx.writeAndFlush(msg, promise));
+   }
+
+   @Override
+   public void close(io.netty.channel.ChannelHandlerContext ctx, io.netty.channel.ChannelPromise promise) throws Exception {
+      drain(this.out);
+      super.close(ctx, promise);
+   }
+
+   @Override
+   public void channelInactive(io.netty.channel.ChannelHandlerContext ctx) throws Exception {
+      this.in.queue.clear();
+      super.channelInactive(ctx);
+   }
+}
+
+/** /pvpbot netsim: simulated round-trip ping for chosen players and for every PvP bot. */
+final class NetSim {
+   static final String HANDLER = "pvpbot_netsim";
+   static int botMs;
+   /** player name -> that player's simulated round-trip ping */
+   static final Map<String, Integer> HUMANS = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+   private static final Map<String, ServerPlayerEntity> PINGED = new HashMap<>();
+   private static final Map<java.util.UUID, java.util.ArrayDeque<Vec3d>> HISTORY = new HashMap<>();
+   private static final Map<String, java.util.ArrayDeque<Object[]>> INPUTS = new HashMap<>();
+
+   static void reset() {
+      botMs = 0;
+      HUMANS.clear();
+      PINGED.clear();
+      HISTORY.clear();
+      INPUTS.clear();
+   }
+
+   /** one-way delay of the bot in whole server ticks; the fraction is rolled (30 ms = 1 tick 60% of the time). */
+   static int botTicks() {
+      if (botMs <= 0) {
+         return 0;
+      }
+
+      double t = botMs / 2.0 / 50.0;
+      int whole = (int)t;
+      return whole + (ThreadLocalRandom.current().nextDouble() < t - whole ? 1 : 0);
+   }
+
+   /** how far from its real position the bot currently sees this player. */
+   static Vec3d viewOffset(ServerPlayerEntity p) {
+      if (botMs <= 0) {
+         return Vec3d.ZERO;
+      }
+
+      java.util.ArrayDeque<Vec3d> h = HISTORY.get(p.getUuid());
+      if (h == null || h.isEmpty()) {
+         return Vec3d.ZERO;
+      }
+
+      double back = botMs / 2.0 / 50.0;
+      int i = (int)back;
+      Vec3d[] a = h.toArray(new Vec3d[0]);
+      Vec3d newer = a[Math.min(i, a.length - 1)];
+      Vec3d older = a[Math.min(i + 1, a.length - 1)];
+      Vec3d seen = newer.lerp(older, back - i);
+      Vec3d off = seen.subtract(a[0]);
+      // a teleport (pearl, respawn) is not something to aim half way to
+      return off.lengthSquared() > 64.0 ? Vec3d.ZERO : off;
+   }
+
+   /** reach to where the bot sees the target. */
+   static double seenReach(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      Vec3d off = viewOffset(target);
+      net.minecraft.util.math.Box b = target.getBoundingBox().offset(off.x, off.y, off.z);
+      Vec3d e = bot.getEyePos();
+      double dx = Math.max(Math.max(b.minX - e.x, 0.0), e.x - b.maxX);
+      double dy = Math.max(Math.max(b.minY - e.y, 0.0), e.y - b.maxY);
+      double dz = Math.max(Math.max(b.minZ - e.z, 0.0), e.z - b.maxZ);
+      return Math.sqrt(dx * dx + dy * dy + dz * dz);
+   }
+
+   /** true when the command was held back (or rewritten and already run) because of the bot's simulated ping. */
+   static boolean intercept(MinecraftServer server, String command) {
+      if (botMs <= 0 || !command.startsWith("player ")) {
+         return false;
+      }
+
+      String[] p = command.split(" ");
+      if (p.length < 3 || !PvpBotMod.BOTS.contains(p[1])) {
+         return false;
+      }
+
+      String name = p[1];
+      String verb = p[2];
+      if (verb.equals("stop") || verb.equals("kill") || verb.equals("disconnect")) {
+         INPUTS.remove(name);
+         return false;
+      }
+
+      if (verb.equals("move") || verb.equals("sprint") || verb.equals("unsprint") || verb.equals("jump") || verb.equals("sneak") || verb.equals("unsneak")) {
+         java.util.ArrayDeque<Object[]> q = INPUTS.computeIfAbsent(name, n -> new java.util.ArrayDeque<>());
+         int due = PvpBotMod.globalTick + botTicks();
+         if (!q.isEmpty()) {
+            due = Math.max(due, (Integer)q.peekLast()[0]);
+         } else if (due <= PvpBotMod.globalTick) {
+            return false;
+         }
+
+         q.add(new Object[]{due, command});
+         return true;
+      }
+
+      if (verb.equals("look") && p.length >= 5 && p[3].equals("upon")) {
+         ServerPlayerEntity bot = server.getPlayerManager().getPlayer(name);
+         ServerPlayerEntity seen = server.getPlayerManager().getPlayer(p[4]);
+         if (bot == null || seen == null) {
+            return false;
+         }
+
+         Vec3d off = viewOffset(seen);
+         double y = p.length > 5 && p[5].equals("feet") ? seen.getY() : seen.getEyeY();
+         double dx = seen.getX() + off.x - bot.getX();
+         double dy = y + off.y - bot.getEyeY();
+         double dz = seen.getZ() + off.z - bot.getZ();
+         String turned = "player " + name + " look " + String.format(Locale.ROOT, "%.1f %.1f",
+            Math.toDegrees(Math.atan2(-dx, dz)), -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))));
+         if (p.length >= 8 && p[p.length - 2].equals("delta")) {
+            turned += " delta " + p[p.length - 1];
+         }
+
+         execute(server, turned);
+         return true;
+      }
+
+      return false;
+   }
+
+   private static void execute(MinecraftServer server, String command) {
+      server.getCommandManager().parseAndExecute(server.getCommandSource().withSilent(), command);
+   }
+
+   static void tick(MinecraftServer server) {
+      if (botMs > 0) {
+         for (ServerPlayerEntity pl : server.getPlayerManager().getPlayerList()) {
+            java.util.ArrayDeque<Vec3d> h = HISTORY.computeIfAbsent(pl.getUuid(), u -> new java.util.ArrayDeque<>());
+            h.addFirst(new Vec3d(pl.getX(), pl.getY(), pl.getZ()));
+            while (h.size() > 16) {
+               h.removeLast();
+            }
+         }
+      }
+
+      for (java.util.ArrayDeque<Object[]> q : INPUTS.values()) {
+         while (!q.isEmpty() && (Integer)q.peekFirst()[0] <= PvpBotMod.globalTick) {
+            execute(server, (String)q.pollFirst()[1]);
+         }
+      }
+
+      if (PvpBotMod.globalTick % 20 == 0) {
+         if (botMs > 0) {
+            pingBots(server);
+         }
+
+         // a player who rejoined has a new connection
+         for (Entry<String, Integer> e : HUMANS.entrySet()) {
+            ServerPlayerEntity pl = server.getPlayerManager().getPlayer(e.getKey());
+            if (pl != null) {
+               delayPlayer(pl, e.getValue());
+            }
+         }
+      }
+   }
+
+   /** HeroBot delays the knockback a bot takes; 50 ms per tick makes that the real round trip. */
+   private static void pingBots(MinecraftServer server) {
+      for (String name : PvpBotMod.BOTS) {
+         ServerPlayerEntity bot = server.getPlayerManager().getPlayer(name);
+         if (bot != null && PINGED.get(name) != bot) {
+            execute(server, "player " + name + " ping " + botMs);
+            PINGED.put(name, bot);
+         }
+      }
+   }
+
+   private static Object fieldOfType(Object owner, Class<?> type) {
+      for (Class<?> c = owner.getClass(); c != null; c = c.getSuperclass()) {
+         for (java.lang.reflect.Field field : c.getDeclaredFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(field.getModifiers()) && type.isAssignableFrom(field.getType())) {
+               try {
+                  field.setAccessible(true);
+                  Object value = field.get(owner);
+                  if (value != null) {
+                     return value;
+                  }
+               } catch (ReflectiveOperationException | RuntimeException ignored) {
+                  // try the next field
+               }
+            }
+         }
+      }
+
+      return null;
+   }
+
+   /** put (or retune) the packet delay on a player's connection. False when the connection cannot be reached. */
+   static boolean delayPlayer(ServerPlayerEntity player, int ms) {
+      Object connection = fieldOfType(player.networkHandler, net.minecraft.network.ClientConnection.class);
+      Object found = connection == null ? null : fieldOfType(connection, io.netty.channel.Channel.class);
+      if (!(found instanceof io.netty.channel.Channel channel) || !channel.isOpen() || channel.pipeline().get("packet_handler") == null) {
+         return false;
+      }
+
+      channel.eventLoop().execute(() -> {
+         io.netty.channel.ChannelHandler current = channel.pipeline().get(HANDLER);
+         NetDelay delay;
+         if (current instanceof NetDelay d) {
+            delay = d;
+         } else if (ms > 0 && channel.pipeline().get("packet_handler") != null) {
+            delay = new NetDelay();
+            channel.pipeline().addBefore("packet_handler", HANDLER, delay);
+         } else {
+            return;
+         }
+
+         delay.oneWayNanos = ms * 500_000L;
+      });
+      return true;
+   }
+
+   static int start(CommandContext<ServerCommandSource> ctx, int yourMs, int theirMs) {
+      ServerCommandSource src = (ServerCommandSource)ctx.getSource();
+      MinecraftServer server = src.getServer();
+      ServerPlayerEntity you = src.getPlayer();
+      String yours = "you: unchanged (run this as a player to delay your own connection)";
+      if (you != null) {
+         String name = you.getName().getString();
+         if (delayPlayer(you, yourMs)) {
+            if (yourMs > 0) {
+               HUMANS.put(name, yourMs);
+            } else {
+               HUMANS.remove(name);
+            }
+
+            yours = name + ": " + yourMs + " ms";
+         } else {
+            yours = name + ": FAILED, could not reach your connection";
+         }
+      }
+
+      PINGED.clear();
+      INPUTS.clear();
+      if (theirMs > 0) {
+         botMs = theirMs;
+         execute(server, "herobot botPingToTicks 50");
+         pingBots(server);
+      } else if (botMs > 0) {
+         stopBots(server);
+      }
+
+      String message = "netsim -> " + yours + " | bots: " + theirMs + " ms";
+      src.sendFeedback(() -> Text.literal(message), false);
+      return 1;
+   }
+
+   private static void stopBots(MinecraftServer server) {
+      for (java.util.ArrayDeque<Object[]> q : INPUTS.values()) {
+         while (!q.isEmpty()) {
+            execute(server, (String)q.pollFirst()[1]);
+         }
+      }
+
+      botMs = 0;
+      INPUTS.clear();
+      HISTORY.clear();
+      PINGED.clear();
+      for (String name : PvpBotMod.BOTS) {
+         if (server.getPlayerManager().getPlayer(name) != null) {
+            execute(server, "player " + name + " ping 0");
+         }
+      }
+
+      execute(server, "herobot botPingToTicks 25");
+   }
+
+   static int off(CommandContext<ServerCommandSource> ctx) {
+      ServerCommandSource src = (ServerCommandSource)ctx.getSource();
+      MinecraftServer server = src.getServer();
+      for (String name : HUMANS.keySet()) {
+         ServerPlayerEntity pl = server.getPlayerManager().getPlayer(name);
+         if (pl != null) {
+            delayPlayer(pl, 0);
+         }
+      }
+
+      HUMANS.clear();
+      if (botMs > 0) {
+         stopBots(server);
+      }
+
+      src.sendFeedback(() -> Text.literal("netsim off"), false);
+      return 1;
+   }
+
+   static int status(CommandContext<ServerCommandSource> ctx) {
+      String players = HUMANS.isEmpty() ? "none" : HUMANS.toString();
+      String message = "netsim: delayed players " + players + " | bots " + (botMs > 0 ? botMs + " ms" : "off");
+      ((ServerCommandSource)ctx.getSource()).sendFeedback(() -> Text.literal(message), false);
+      return 1;
    }
 }
 
@@ -3669,6 +4061,10 @@ final class BotSupport {
    }
 
    static void run(MinecraftServer server, String command) {
+      if (NetSim.intercept(server, command)) {
+         return;
+      }
+
       server.getCommandManager().parseAndExecute(server.getCommandSource().withSilent(), command);
    }
 
@@ -5357,6 +5753,10 @@ final class BotSupport {
 
    /** the height the crosshair goes to: bot's own eye height clamped into the body, feet on higher ground, body when far above. */
    static double aimY(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      return aimYNow(bot, target) + NetSim.viewOffset(target).y;
+   }
+
+   static double aimYNow(ServerPlayerEntity bot, ServerPlayerEntity target) {
       if (!PvpBotMod.AIM_BODY.on()) {
          return target.getEyeY();
       }
@@ -5378,6 +5778,12 @@ final class BotSupport {
 
    /** horizontal aim: the near edge of the hitbox when far, else the middle. */
    static double[] aimXZ(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      double[] real = aimXZNow(bot, target);
+      Vec3d seen = NetSim.viewOffset(target);
+      return new double[]{real[0] + seen.x, real[1] + seen.z};
+   }
+
+   static double[] aimXZNow(ServerPlayerEntity bot, ServerPlayerEntity target) {
       double dx = target.getX() - bot.getX();
       double dz = target.getZ() - bot.getZ();
       if (!PvpBotMod.REACH_EDGE.on() || Math.sqrt(dx * dx + dz * dz) < PvpBotMod.REACH_EDGE_DIST.value) {
@@ -5391,8 +5797,8 @@ final class BotSupport {
    }
 
    static boolean aimIsEyes(ServerPlayerEntity bot, ServerPlayerEntity target) {
-      double[] xz = aimXZ(bot, target);
-      return Math.abs(aimY(bot, target) - target.getEyeY()) < 0.1 && Math.abs(xz[0] - target.getX()) < 0.05 && Math.abs(xz[1] - target.getZ()) < 0.05;
+      double[] xz = aimXZNow(bot, target);
+      return Math.abs(aimYNow(bot, target) - target.getEyeY()) < 0.1 && Math.abs(xz[0] - target.getX()) < 0.05 && Math.abs(xz[1] - target.getZ()) < 0.05;
    }
 
    /** exact look command at the aim point; the old eyes command when the aim point is the eyes anyway. */
@@ -5836,6 +6242,7 @@ final class BotSupport {
 
    static void tick(MinecraftServer server) {
       PvpBotMod.globalTick++;
+      NetSim.tick(server);
       if (PvpBotMod.globalTick % 200 == 0) {
          PvpBotMod.flushLog();
       }
@@ -9927,6 +10334,7 @@ final class Fighting {
       if (!f.lastHit) {
          // a missed swing cancels any crit chain and locks crit jumps for a moment
          f.critChainUntil = 0;
+         f.approachMisses++;
       }
 
       if (f.lastHit && target.isAlive() && f.lastBot != null && f.lastBot.getMainHandStack().isOf(Items.MACE)) {
@@ -9952,8 +10360,11 @@ final class Fighting {
       return PvpBotMod.SHIELD_EXTRA.asInt();
    }
 
+   /** blocks: a target this far away means the next time in is a new approach */
+   static final double APPROACH_RESET_DIST = 4.5;
+
    /** run at the target holding left or right, switching side now and then; stops once the bot is about to reach it. */
-   static void approachStrafeStep(MinecraftServer server, String name, PvpBotMod.Fight f) {
+   static void approachStrafeStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot) {
       int now = PvpBotMod.globalTick;
       if (!f.apprStrafe) {
          f.apprStrafe = true;
@@ -9968,7 +10379,7 @@ final class Fighting {
       f.strafeDir = f.strafeDir == 0 ? (ThreadLocalRandom.current().nextBoolean() ? 1 : -1) : -f.strafeDir;
       BotSupport.run(server, "player " + name + " move " + (f.strafeDir > 0 ? "left" : "right"));
       axisCmd(server, name, f);
-      f.apprNext = now + hold + ThreadLocalRandom.current().nextInt(hold / 2 + 1);
+      f.apprNext = now + strafeHold(bot, hold + ThreadLocalRandom.current().nextInt(hold / 2 + 1));
    }
 
    /** a short crouch right after the bot landed a hit. */
@@ -10041,6 +10452,8 @@ final class Fighting {
          f.kbHoldUntil = now + len;
          f.stapUntil = 0;
          f.stapPending = false;
+         f.wtapUntil = 0;
+         f.wtapPending = false;
          if (now < f.snapUntil) {
             snapStrafeEnd(server, name, f, now);
          }
@@ -10065,6 +10478,127 @@ final class Fighting {
          stopStrafe(server, name, f);
       }
 
+      return true;
+   }
+
+   static boolean hasSpeed(ServerPlayerEntity bot) {
+      for (StatusEffectInstance e : bot.getStatusEffects()) {
+         if (BotSupport.effectKind(e) == 2) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   /** how long a strafe key is held: shorter while the bot has Speed. */
+   static int strafeHold(ServerPlayerEntity bot, int ticks) {
+      if (bot == null || !hasSpeed(bot)) {
+         return ticks;
+      }
+
+      return Math.max(2, (int)Math.round(ticks * PvpBotMod.SPEED_STRAFE.value / 100.0));
+   }
+
+   static double healthOf(ServerPlayerEntity p) {
+      return p.getHealth() + p.getAbsorptionAmount();
+   }
+
+   /** calm healing: no heal while above the floor and either ahead on health or already regenerating. */
+   static boolean healNotNeeded(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      if (!PvpBotMod.CALM_HEAL.on()) {
+         return false;
+      }
+
+      double hp = healthOf(bot);
+      return hp > PvpBotMod.HEAL_LEAD_FLOOR.value * 2.0
+         && (hp > healthOf(target) + 0.5 || bot.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.REGENERATION));
+   }
+
+   /** calm healing: optional side heals (knockback apple, copying the target's heal) only when really worn down. */
+   static boolean sideHealBlocked(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      if (!PvpBotMod.CALM_HEAL.on()) {
+         return false;
+      }
+
+      return healNotNeeded(bot, target) || healthOf(bot) > (PvpBotMod.EAT_HEARTS.value + 1.0) * 2.0;
+   }
+
+   /** calm healing while eating: face the target, back up while it is near, and strafe. No jumping. */
+   static void calmEatMove(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      BotSupport.run(server, BotSupport.aimCmd(name, bot, target, f));
+      if (f.inCocoon || f.fortEat || BotSupport.inCobweb(bot)) {
+         return;
+      }
+
+      double ux = target.getX() - bot.getX();
+      double uz = target.getZ() - bot.getZ();
+      double ul = Math.max(0.1, Math.sqrt(ux * ux + uz * uz));
+      ux /= ul;
+      uz /= ul;
+      boolean back = dist < PvpBotMod.FLEE_DIST.value
+         && !BotSupport.hazardAt(BotSupport.sw(bot), bot.getX() - ux * 1.4, bot.getY(), bot.getZ() - uz * 1.4);
+      int axis = back ? -1 : 0;
+      int now = PvpBotMod.globalTick;
+      boolean change = now >= f.calmNext || bot.horizontalCollision && now >= f.calmNext - 4;
+      if (change) {
+         f.calmDir = f.calmDir == 0 ? (ThreadLocalRandom.current().nextBoolean() ? 1 : -1) : -f.calmDir;
+         f.calmNext = now + strafeHold(bot, 7 + ThreadLocalRandom.current().nextInt(6));
+      }
+
+      // do not strafe off a ledge or into the void
+      double sideX = uz * f.calmDir;
+      double sideZ = -ux * f.calmDir;
+      boolean sideSafe = !BotSupport.hazardAt(BotSupport.sw(bot), bot.getX() + sideX * 1.2, bot.getY(), bot.getZ() + sideZ * 1.2);
+      if (change || axis != f.calmAxis || !sideSafe) {
+         f.calmAxis = axis;
+         BotSupport.run(server, "player " + name + " move");
+         if (back) {
+            BotSupport.run(server, "player " + name + " move backward");
+         }
+
+         if (sideSafe) {
+            BotSupport.run(server, "player " + name + " move " + (f.calmDir > 0 ? "left" : "right"));
+         }
+      }
+   }
+
+   /** W-tap: let go of forward for a moment right after a hit, then sprint again. True while forward is released. */
+   static boolean wtapStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      if (f.wtapUntil > 0) {
+         if (now < f.wtapUntil) {
+            return true;
+         }
+
+         f.wtapUntil = 0;
+         f.sprintHoldUntil = now;
+         resumeMove(server, name, f);
+         return false;
+      }
+
+      if (!f.wtapPending || now < f.wtapCheck) {
+         return false;
+      }
+
+      f.wtapPending = false;
+      if (now > f.wtapCheck + 3 || !PvpBotMod.WTAP.on() || !target.isAlive() || dist > 6.0 || !bot.isOnGround() || f.blocking || f.crit || f.hopping
+         || f.edgeHold || f.paused || f.bsActive || f.keepMode <= 0 || now < f.kbHoldUntil || now < f.snapUntil || f.stapCritLeft > 0 || BotSupport.inCobweb(bot)) {
+         return false;
+      }
+
+      ItemStack mh = bot.getMainHandStack();
+      if (!mh.isIn(ItemTags.SWORDS) && !mh.isIn(ItemTags.AXES)) {
+         return false;
+      }
+
+      int lo = Math.min(PvpBotMod.WTAP_MIN.asInt(), PvpBotMod.WTAP_MAX.asInt());
+      int hi = Math.max(PvpBotMod.WTAP_MIN.asInt(), PvpBotMod.WTAP_MAX.asInt());
+      f.wtapUntil = now + Math.max(1, lo + ThreadLocalRandom.current().nextInt(hi - lo + 1));
+      f.sprintHoldUntil = f.wtapUntil;
+      f.strafeDir = 0;
+      BotSupport.run(server, "player " + name + " unsprint");
+      BotSupport.run(server, "player " + name + " move");
       return true;
    }
 
@@ -10476,7 +11010,7 @@ final class Fighting {
          double uz = target.getZ() - bot.getZ();
          double ul = Math.max(0.1, Math.sqrt(ux * ux + uz * uz));
          boolean safeBehind = !BotSupport.hazardAt(BotSupport.sw(bot), bot.getX() - ux / ul * 1.4, bot.getY(), bot.getZ() - uz / ul * 1.4);
-         if (safeBehind && dist < range - 0.5 && chance(PvpBotMod.SNAP_STRAFE_BACK.value)) {
+         if (safeBehind && (!PvpBotMod.KEEP_ONLY_WEB.on() || BotSupport.inCobweb(target)) && dist < range - 0.5 && chance(PvpBotMod.SNAP_STRAFE_BACK.value)) {
             // a short backward step before it goes forward again on the next side
             BotSupport.run(server, "player " + name + " unsprint");
             BotSupport.run(server, "player " + name + " move backward");
@@ -10487,7 +11021,7 @@ final class Fighting {
 
          int mn = Math.max(3, PvpBotMod.SNAP_STRAFE_MIN.asInt());
          int mxT = Math.max(mn, PvpBotMod.SNAP_STRAFE_MAX.asInt());
-         f.snapNext = now + mn + ThreadLocalRandom.current().nextInt(mxT - mn + 1);
+         f.snapNext = now + strafeHold(bot, mn + ThreadLocalRandom.current().nextInt(mxT - mn + 1));
       }
 
       return true;
@@ -10637,7 +11171,7 @@ final class Fighting {
             f.hitsThreshold = lo + ThreadLocalRandom.current().nextInt(hi - lo + 1);
          }
 
-         if (f.hitsStreak >= f.hitsThreshold && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.HITSESC_ESCAPECHANCE.value) {
+         if (f.hitsStreak >= f.hitsThreshold && !sideHealBlocked(bot, target) && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.HITSESC_ESCAPECHANCE.value) {
             f.hitsStreak = 0;
             f.hitsThreshold = -1;
             if (startHitsEscape(server, name, f, bot, target)) {
@@ -10709,6 +11243,7 @@ final class Fighting {
          if (!(PvpBotMod.WEBTRAP_CHANCE.value > 0.0)
             || !(PvpBotMod.WEBTRAP_HEARTS.value > 0.0)
             || !(hpNow <= PvpBotMod.WEBTRAP_HEARTS.value * 2.0)
+            || healNotNeeded(bot, target)
             || PvpBotMod.globalTick < f.nextEatTick
             || BotSupport.findFoodIndex(bot) < 0
             || BotSupport.countItem(bot, Items.COBWEB) < Math.max(2, PvpBotMod.WEBTRAP_COUNT.asInt())
@@ -10723,7 +11258,7 @@ final class Fighting {
             }
 
             double eatAt = BotSupport.eatThresholdHearts(f);
-            boolean lowHealth = eatAt > 0.0 && hpNow <= eatAt * 2.0;
+            boolean lowHealth = eatAt > 0.0 && hpNow <= eatAt * 2.0 && !healNotNeeded(bot, target);
             if (!lowHealth) {
                f.lowFightRolled = false;
                f.lowFightOn = false;
@@ -10747,7 +11282,7 @@ final class Fighting {
                   if (!startItemEscape(server, name, f, bot, target)) {
                      startEat(server, name, f, bot, true);
                   }
-               } else if (!cryHealPearl(server, name, f, bot, target, dist, false, cryK && PvpBotMod.CRYSTAL_NOHEAL.on()) && !predWebGap(server, name, f, bot, target, dist) && !startEatKnockback(server, name, f, bot, target, dist) && !startHealBuild(server, name, f, bot, target, dist) && !startBlockRun(server, name, f, bot, target) && !startElyEscape(server, name, f, bot, target) && !startItemEscape(server, name, f, bot, target)) {
+               } else if (!cryHealPearl(server, name, f, bot, target, dist, false, cryK && PvpBotMod.CRYSTAL_NOHEAL.on()) && !predWebGap(server, name, f, bot, target, dist) && !startEatKnockback(server, name, f, bot, target, dist) && (PvpBotMod.CALM_HEAL.on() || !startHealBuild(server, name, f, bot, target, dist) && !startBlockRun(server, name, f, bot, target) && !startElyEscape(server, name, f, bot, target) && !startItemEscape(server, name, f, bot, target))) {
                   startFlee(server, name, f, 0);
                }
             } else if (mirrorHealStep(server, name, f, bot, target, dist, hpNow)) {
@@ -10863,15 +11398,21 @@ final class Fighting {
 
                   if (f.attackTick >= 0 && PvpBotMod.globalTick - f.attackTick >= 2) {
                      f.attackTick = -1;
+                     boolean tapped = f.tapSkip;
+                     f.tapSkip = false;
                      if (f.bsActive) {
                         // BackStab: no back-away, d-tap or post-swing shield
                      } else
-                     if (!f.edgeHold
+                     if (!tapped
+                        && !f.edgeHold
                         && !f.wallArmed
+                        && (!PvpBotMod.KEEP_ONLY_WEB.on() || BotSupport.inCobweb(target))
                         && PvpBotMod.BACKAWAY_CHANCE.value > 0.0
                         && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.BACKAWAY_CHANCE.value / confFactor(f)) {
                         runBackAway(server, name, f, edgeBehind);
-                     } else if (!f.edgeHold
+                     } else if (!tapped
+                        && (PvpBotMod.MISS_STRAFE.value <= 0.0 || f.approachMisses >= PvpBotMod.MISS_STRAFE.asInt())
+                        && !f.edgeHold
                         && !f.wallArmed
                         && PvpBotMod.DTAP_CHANCE.value > 0.0
                         && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.DTAP_CHANCE.value) {
@@ -10896,12 +11437,13 @@ final class Fighting {
                      }
                   } else {
                      if (!f.edgeHold) {
+                        boolean tapActive = PvpBotMod.globalTick < f.stapUntil || PvpBotMod.globalTick < f.wtapUntil;
                         if (f.hopping) {
                            if (!PvpBotMod.BUNNY_HOP.on() || dist <= PvpBotMod.HOP_STOP.value) {
                               BotSupport.run(server, "player " + name + " jump");
                               f.hopping = false;
                            }
-                        } else if (PvpBotMod.BUNNY_HOP.on() && !f.crit && !BotSupport.speedNoJump(bot, f) && dist > PvpBotMod.HOP_STOP.value + 1.0) {
+                        } else if (!tapActive && PvpBotMod.BUNNY_HOP.on() && !f.crit && !BotSupport.speedNoJump(bot, f) && dist > PvpBotMod.HOP_STOP.value + 1.0) {
                            BotSupport.run(server, "player " + name + " jump continuous");
                            f.hopping = true;
                            if (f.keepMode != 1) {
@@ -10912,7 +11454,14 @@ final class Fighting {
                         }
 
                         double effectiveKeep = !vulnerable && !archer && !f.bsActive && !f.crit && (f.comboLeft > 0 || !PvpBotMod.COMBO.on()) ? keepRolled(f) : PvpBotMod.PRESSURE_KEEP_DIST.value;
-                        if (effectiveKeep > 0.0) {
+                        if (PvpBotMod.KEEP_ONLY_WEB.on()) {
+                           // spacing only against a target stuck in a web (never farther than melee reach)
+                           effectiveKeep = BotSupport.inCobweb(target) && !f.bsActive && !f.crit ? Math.min(3.0, keepRolled(f)) : 0.0;
+                        }
+
+                        if (tapActive) {
+                           // a tap owns forward/backward for these ticks
+                        } else if (effectiveKeep > 0.0) {
                            if (!f.hopping && !f.crit) {
                               int want = dist < effectiveKeep - 0.5 ? -1 : (dist > effectiveKeep + 0.5 ? 1 : 0);
                               if (want < 0 && edgeBehind) {
@@ -10939,7 +11488,17 @@ final class Fighting {
                            BotSupport.run(server, "player " + name + " sprint");
                         }
 
-                        boolean apprZone = PvpBotMod.APPROACH_STRAFE.on() && !f.crit && !f.edgeHold && f.keepMode > 0
+                        if (dist > APPROACH_RESET_DIST) {
+                           // out of the fight again: the next approach starts straight
+                           f.approachMisses = 0;
+                        }
+
+                        boolean strafeOk = PvpBotMod.MISS_STRAFE.value <= 0.0 || f.approachMisses >= PvpBotMod.MISS_STRAFE.asInt();
+                        if (!strafeOk && f.strafeDir != 0 && PvpBotMod.globalTick >= f.sidestepUntil && PvpBotMod.globalTick >= f.snapUntil) {
+                           stopStrafe(server, name, f);
+                        }
+
+                        boolean apprZone = PvpBotMod.MISS_STRAFE.value <= 0.0 && PvpBotMod.APPROACH_STRAFE.on() && !f.crit && !f.edgeHold && f.keepMode > 0
                            && PvpBotMod.globalTick >= f.sidestepUntil && !targetMaceThreat(bot, target)
                            && dist > PvpBotMod.APPROACH_STRAFE_STOP.value && dist <= PvpBotMod.APPROACH_STRAFE_DIST.value;
                         if (f.apprStrafe && !apprZone) {
@@ -10953,12 +11512,19 @@ final class Fighting {
                         }
 
                         boolean kbHold = kbHoldStep(server, name, f, bot, target);
-                        boolean stapping = !kbHold && stapStep(server, name, f, bot, target, dist);
-                        boolean snapping = !kbHold && !stapping && snapStrafeStep(server, name, f, bot, target, dist);
-                        boolean circling = !kbHold && !stapping && !snapping && (circleOn || f.comboLeft > 0) && !f.hopping && !f.edgeHold && dist <= 5.0 && !targetMaceThreat(bot, target);
+                        boolean stapping = !kbHold && (wtapStep(server, name, f, bot, target, dist) || stapStep(server, name, f, bot, target, dist));
+                        boolean snapping = strafeOk && !kbHold && !stapping && snapStrafeStep(server, name, f, bot, target, dist);
+                        boolean circling = strafeOk && !kbHold && !stapping && !snapping && (circleOn || f.comboLeft > 0) && !f.hopping && !f.edgeHold && dist <= 5.0 && !targetMaceThreat(bot, target);
                         if (circling) {
                            // crit-circle: keep one strafe direction (a circle, not a zig-zag) while staying close
-                           if (f.circleDir == 0 || bot.horizontalCollision) {
+                           boolean speedFlip = hasSpeed(bot) && PvpBotMod.SPEED_STRAFE.value < 100.0 && PvpBotMod.globalTick >= f.speedCircleNext;
+                           if (speedFlip) {
+                              f.speedCircleNext = PvpBotMod.globalTick + strafeHold(bot, 14);
+                           }
+
+                           boolean heldLong = f.circleDir != 0 && PvpBotMod.globalTick >= f.circleSwitch;
+                           if (f.circleDir == 0 || bot.horizontalCollision || speedFlip || heldLong) {
+                              f.circleSwitch = PvpBotMod.globalTick + strafeHold(bot, 8 + ThreadLocalRandom.current().nextInt(5));
                               f.circleDir = f.circleDir == 0 ? (ThreadLocalRandom.current().nextBoolean() ? 1 : -1) : -f.circleDir;
                            }
 
@@ -10973,8 +11539,8 @@ final class Fighting {
                         } else if (kbHold || stapping) {
                            // knocked: hold W and do not strafe / S-tap in progress
                         } else if (apprZone) {
-                           approachStrafeStep(server, name, f);
-                        } else if (PvpBotMod.STRAFE.on() && !f.hopping && !f.crit && dist <= 6.0 && !targetMaceThreat(bot, target)) {
+                           approachStrafeStep(server, name, f, bot);
+                        } else if (strafeOk && PvpBotMod.STRAFE.on() && !f.hopping && !f.crit && dist <= 6.0 && !targetMaceThreat(bot, target)) {
                            if (PvpBotMod.globalTick >= f.nextStrafeTick) {
                               if (ThreadLocalRandom.current().nextDouble() * 100.0 < (archer ? 100.0 : PvpBotMod.STRAFE_CHANCE.value)) {
                                  f.strafeDir = f.strafeDir == 0 ? (ThreadLocalRandom.current().nextBoolean() ? 1 : -1) : -f.strafeDir;
@@ -10985,7 +11551,7 @@ final class Fighting {
                               }
 
                               int base = Math.max(2, PvpBotMod.STRAFE_TICKS.asInt());
-                              f.nextStrafeTick = PvpBotMod.globalTick + base + ThreadLocalRandom.current().nextInt(base / 2 + 1);
+                              f.nextStrafeTick = PvpBotMod.globalTick + strafeHold(bot, base + ThreadLocalRandom.current().nextInt(base / 2 + 1));
                            }
                         } else if (f.strafeDir != 0 && PvpBotMod.globalTick >= f.sidestepUntil) {
                            stopStrafe(server, name, f);
@@ -11030,6 +11596,10 @@ final class Fighting {
                      }
 
                      double reach = BotSupport.reachDistance(bot, target);
+                     if (NetSim.botMs > 0) {
+                        reach = Math.max(reach, NetSim.seenReach(bot, target));
+                     }
+
                      boolean ready = bot.getAttackCooldownProgress(0.5F) >= 1.0F && PvpBotMod.globalTick >= f.flinchUntil;
                      LivingEntity lastHitter = target.getAttacker();
                      int hitStamp = target.getLastAttackedTime();
@@ -11043,7 +11613,15 @@ final class Fighting {
                            f.stapCritLeft--;
                         }
 
-                        if (PvpBotMod.STAP.on() && f.stapCritLeft <= 0) {
+                        boolean useW = PvpBotMod.WTAP.on() && (!PvpBotMod.STAP.on() || chance(PvpBotMod.WTAP_CHANCE.value));
+                        boolean canTap = f.stapCritLeft <= 0 && (bot.getMainHandStack().isIn(ItemTags.SWORDS) || bot.getMainHandStack().isIn(ItemTags.AXES));
+                        f.tapSkip = canTap && (useW || PvpBotMod.STAP.on());
+                        f.wtapPending = false;
+                        f.stapPending = false;
+                        if (useW && f.stapCritLeft <= 0) {
+                           f.wtapPending = true;
+                           f.wtapCheck = PvpBotMod.globalTick + 1;
+                        } else if (PvpBotMod.STAP.on() && f.stapCritLeft <= 0) {
                            f.stapPending = true;
                            f.stapCheck = PvpBotMod.globalTick + 5;
                            f.stapX = target.getX();
@@ -11177,7 +11755,7 @@ final class Fighting {
                               if (f.reactAt < 0) {
                                  int lo = Math.min(PvpBotMod.REACT_MIN.asInt(), PvpBotMod.REACT_MAX.asInt());
                                  int hi = Math.max(PvpBotMod.REACT_MIN.asInt(), PvpBotMod.REACT_MAX.asInt());
-                                 f.reactAt = PvpBotMod.globalTick + lo + ThreadLocalRandom.current().nextInt(hi - lo + 1);
+                                 f.reactAt = PvpBotMod.globalTick + lo + ThreadLocalRandom.current().nextInt(hi - lo + 1) + NetSim.botTicks();
                               }
 
                               if (PvpBotMod.globalTick >= f.reactAt) {
@@ -12050,7 +12628,7 @@ final class Fighting {
 
    /** nearly dead: random hops. */
    static void panicHopStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot) {
-      if (PvpBotMod.PANIC_HOP.value <= 0.0 || PvpBotMod.globalTick < f.nextPanicHop || f.phase != PvpBotMod.Phase.FIGHT) {
+      if (PvpBotMod.CALM_HEAL.on() || PvpBotMod.PANIC_HOP.value <= 0.0 || PvpBotMod.globalTick < f.nextPanicHop || f.phase != PvpBotMod.Phase.FIGHT) {
          return;
       }
 
@@ -12615,7 +13193,7 @@ final class Fighting {
       }
 
       double eatAt = BotSupport.eatThresholdHearts(f);
-      boolean heal = eatAt > 0.0 && hpNow <= eatAt * 2.0 && now >= f.nextEatTick && BotSupport.findFoodIndex(bot) >= 0;
+      boolean heal = eatAt > 0.0 && hpNow <= eatAt * 2.0 && !healNotNeeded(bot, target) && now >= f.nextEatTick && BotSupport.findFoodIndex(bot) >= 0;
       if (!heal && PvpBotMod.POTIONS.on() && now >= f.nextPotionTick && BotSupport.wantedPotion(bot, f, dist, hpNow) != 0) {
          heal = true;
       }
@@ -16779,7 +17357,7 @@ final class Fighting {
 
       boolean pushed = f.ekHit && (BotSupport.reachDistance(bot, target) >= 3.5 || PvpBotMod.globalTick - f.ekHitTick >= 5);
       if (pushed || elapsed >= Math.max(3, PvpBotMod.EAT_KNOCKBACK_TICKS.asInt())) {
-         if (!startBlockRun(server, name, f, bot, target) && !startItemEscape(server, name, f, bot, target)) {
+         if (PvpBotMod.CALM_HEAL.on() || !startBlockRun(server, name, f, bot, target) && !startItemEscape(server, name, f, bot, target)) {
             startFlee(server, name, f, 0);
          }
       }
@@ -18143,6 +18721,17 @@ final class Fighting {
    }
 
    static void startFlee(MinecraftServer server, String name, PvpBotMod.Fight f, int purpose) {
+      if (PvpBotMod.CALM_HEAL.on() && (purpose == 0 || purpose == 4)) {
+         // no turning around and bunny hopping away: eat right now, facing the target
+         ServerPlayerEntity self = server.getPlayerManager().getPlayer(name);
+         if (self != null && (f.eatHunger ? BotSupport.findHungerFoodIndex(self) : BotSupport.findFoodIndex(self)) >= 0) {
+            clearFightFlags(f);
+            f.edgeHold = false;
+            startEat(server, name, f, self, false);
+            return;
+         }
+      }
+
       BotSupport.run(server, "player " + name + " unsneak");
       BotSupport.run(server, "player " + name + " stop");
       BotSupport.run(server, "player " + name + " autojump true");
@@ -18294,9 +18883,18 @@ final class Fighting {
          f.eatItem = food.getItem();
          f.eatStackCount = food.getCount();
          BotSupport.run(server, "player " + name + " hotbar " + (slot + 1));
-         BotSupport.run(server, "player " + name + " look " + String.format(Locale.ROOT, "%.1f", bot.getYaw()) + " -20");
+         boolean calm = PvpBotMod.CALM_HEAL.on();
+         ServerPlayerEntity watch = calm && f.target != null ? server.getPlayerManager().getPlayer(f.target) : null;
+         if (watch != null) {
+            BotSupport.run(server, "player " + name + " look upon " + watch.getName().getString() + " eyes");
+         } else if (!calm) {
+            BotSupport.run(server, "player " + name + " look " + String.format(Locale.ROOT, "%.1f", bot.getYaw()) + " -20");
+         }
+
+         f.calmNext = 0;
+         f.calmAxis = 9;
          BotSupport.run(server, "player " + name + " use continuous");
-         if (!stayPut) {
+         if (!stayPut && !calm) {
             BotSupport.run(server, "player " + name + " move forward");
             if (!(PvpBotMod.CRYSTAL.on() && BotSupport.findItemIndex(bot, Items.END_CRYSTAL) >= 0)) {
                BotSupport.run(server, "player " + name + " jump continuous");
@@ -18326,14 +18924,17 @@ final class Fighting {
          return;
       }
 
-      if (PvpBotMod.EAT_FULL_SPEED.on() && !bot.isSprinting() && PvpBotMod.globalTick % 2 == 0) {
+      boolean calm = PvpBotMod.CALM_HEAL.on();
+      if (calm) {
+         calmEatMove(server, name, f, bot, target, dist);
+      } else if (PvpBotMod.EAT_FULL_SPEED.on() && !bot.isSprinting() && PvpBotMod.globalTick % 2 == 0) {
          BotSupport.run(server, "player " + name + " sprint");
       }
 
-      if (!f.inCocoon && !f.fortEat && PvpBotMod.globalTick % 10 == 0) {
+      if (!calm && !f.inCocoon && !f.fortEat && PvpBotMod.globalTick % 10 == 0) {
          // keep sidestepping while eating so a diving mace user has a harder time lining up
          BotSupport.run(server, "player " + name + " move " + (ThreadLocalRandom.current().nextBoolean() ? "left" : "right"));
-      } else if (!f.inCocoon && !f.fortEat && PvpBotMod.globalTick % 10 == 5) {
+      } else if (!calm && !f.inCocoon && !f.fortEat && PvpBotMod.globalTick % 10 == 5) {
          BotSupport.run(server, "player " + name + " move forward");
       }
 
@@ -18353,7 +18954,7 @@ final class Fighting {
 
          if (f.mirrorEat) {
             // the target is healing, so keep healing until it fights again or the bot is healthy
-            if (hpNow < mirrorBound(bot) && f.mirrorFight < 3 && f.eaten < 8 && BotSupport.findFoodIndex(bot) >= 0) {
+            if (!calm && hpNow < mirrorBound(bot) && f.mirrorFight < 3 && f.eaten < 8 && BotSupport.findFoodIndex(bot) >= 0) {
                startEat(server, name, f, bot, true);
             } else {
                mirrorEnd(server, name, f, "mirror heal done");
@@ -18401,7 +19002,19 @@ final class Fighting {
             return;
          }
 
-         if (f.eatHunger ? f.eaten < PvpBotMod.EAT_COUNT.asInt() && BotSupport.findHungerFoodIndex(bot) >= 0 : (f.eaten < PvpBotMod.EAT_COUNT.asInt() || !healthy) && BotSupport.findFoodIndex(bot) >= 0) {
+         boolean eatMore = f.eatHunger ? f.eaten < PvpBotMod.EAT_COUNT.asInt() && BotSupport.findHungerFoodIndex(bot) >= 0 : (f.eaten < PvpBotMod.EAT_COUNT.asInt() || !healthy) && BotSupport.findFoodIndex(bot) >= 0;
+         if (calm) {
+            if (f.eatHunger) {
+               // hunger: stop as soon as the food bar is mostly full
+               eatMore = f.eaten < PvpBotMod.EAT_COUNT.asInt() && bot.getHungerManager().getFoodLevel() < 18 && BotSupport.findHungerFoodIndex(bot) >= 0;
+            } else {
+               boolean golden = f.eatItem == Items.GOLDEN_APPLE || f.eatItem == Items.ENCHANTED_GOLDEN_APPLE;
+               double need = golden ? PvpBotMod.HEAL_LEAD_FLOOR.value * 2.0 : BotSupport.eatThresholdHearts(f) * 2.0;
+               eatMore = f.eaten < 8 && hpNow <= need && BotSupport.findFoodIndex(bot) >= 0;
+            }
+         }
+
+         if (eatMore) {
             startEat(server, name, f, bot, f.inCocoon);
          } else {
             endRetreat(server, name, f);
@@ -18432,6 +19045,7 @@ final class Fighting {
    /** the target is eating or drinking: the bot uses the window to heal too, on the spot. */
    static boolean mirrorHealStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double hpNow) {
       if (!PvpBotMod.MIRROR_HEAL.on()
+         || sideHealBlocked(bot, target)
          || !targetHealing(target)
          || PvpBotMod.globalTick < f.nextEatTick
          || hpNow >= mirrorBound(bot)
@@ -18627,7 +19241,7 @@ final class Fighting {
    /** knocked 5-8 blocks away: eat one golden apple (still looking at the target) and go back to fighting. */
    static boolean knockEatStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double hpNow) {
       int now = PvpBotMod.globalTick;
-      if (!PvpBotMod.KNOCK_EAT.on() || now < f.nextKnockEat) {
+      if (!PvpBotMod.KNOCK_EAT.on() || now < f.nextKnockEat || sideHealBlocked(bot, target)) {
          return false;
       }
 
@@ -19874,7 +20488,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
@@ -19933,7 +20547,7 @@ final class Gui {
       icon(Items.ENDER_PEARL, "pearlcartchance");
       icon(Items.OAK_PLANKS, "walldef", "walldefchance");
       icon(Items.COBWEB, "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks");
-      icon(Items.IRON_SWORD, "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "critmisslock", "kbhold", "kbholdticks");
+      icon(Items.IRON_SWORD, "wtap", "wtapchance", "wtapmin", "wtapmax", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "critmisslock", "kbhold", "kbholdticks");
       icon(Items.TNT_MINECART, "tntcartneutral", "cartdefense", "cartdefensedist", "cartbreakchance", "cartdefensedelay", "cartdefensedelaymax", "cartdefensemiss");
       icon(Items.COBWEB, "openwebchance", "openwebcount");
       icon(Items.SPYGLASS, "openingdist", "restockdist");
