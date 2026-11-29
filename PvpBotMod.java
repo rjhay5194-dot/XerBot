@@ -382,7 +382,7 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt STAP_SPACE = opt("stapspace", "s_tap_space", 3.3, 3.0, 4.5, false, "after an S-tap hit the bot stays where the target's reach to it is at least this many blocks, until its own hit is nearly ready");
    static final PvpBotMod.Opt STAP_RETURN_AT = opt("stapgoin", "s_tap_go_in_at", 70.0, 30.0, 100.0, false, "attack cooldown percent at which the bot stops holding space and goes back in");
    static final PvpBotMod.Opt WALL_PRESSURE = opt("wallpressure", "wall_pin_pressure", 1.0, 0.0, 1.0, true, "against a target pinned to a wall the bot only S-taps: no W-tap, no side step, no crit jump");
-   static final PvpBotMod.Opt POT_SAFE = opt("potsafe", "potion_safe_distance", 5.0, 4.5, 10.0, false, "the bot only throws a splash potion when the target is at least this many blocks away (flat distance)");
+   static final PvpBotMod.Opt POT_SAFE = opt("potsafe", "potion_safe_distance", 5.0, 4.5, 10.0, false, "not used any more (the bot only looks away and throws, without running first)");
    static final PvpBotMod.Opt SIDE_HIT_CHANCE = opt("sidehitchance", "side_hit_chance", 80.0, 0.0, 100.0, false, "percent chance that after a hit that is not a crit the bot holds A or D");
    static final PvpBotMod.Opt SIDE_HIT_MIN = opt("sidehitmin", "side_hit_min", 5.0, 1.0, 20.0, false, "fewest ticks A or D is held after a hit");
    static final PvpBotMod.Opt SIDE_HIT_MAX = opt("sidehitmax", "side_hit_max", 8.0, 1.0, 20.0, false, "most ticks A or D is held after a hit");
@@ -2850,6 +2850,7 @@ public class PvpBotMod implements ModInitializer {
       boolean hmReturn, lastHitCrit, hmGo, hmSideDone;
       int hmReturnEnd;
       int stapRush;
+      int tapCount, tapGoal, lastTapTick;
       boolean potHealing;
       int potThrown, potSessionStart, potBlockedUntil;
       double hmX, hmZ, hmUx, hmUz, hmLat;
@@ -10325,7 +10326,12 @@ final class Fighting {
             }
 
             boolean falling = !self.isOnGround() && self.getVelocity().y < 0.0;
-            if (falling && self.isSprinting()) {
+            boolean trapCrit = f.trapStage != 0 && f.tapCount == 0 && PvpBotMod.globalTick - f.trapJumpTick <= 15;
+            if (falling && tapRule(f, self) && !f.crit && !trapCrit) {
+               // the game never crits on a sprinting hit
+               BotSupport.run(server, "player " + name + " sprint");
+               self.setSprinting(true);
+            } else if (falling && self.isSprinting()) {
                BotSupport.run(server, "player " + name + " unsprint");
                self.setSprinting(false);
             }
@@ -10373,6 +10379,9 @@ final class Fighting {
       if (f.lastHit && target.isAlive() && f.lastBot != null) {
          planHitMove(f, f.lastBot, target);
          f.tapSkip = f.hmStage != 0;
+         if (f.tapSkip && !f.lastHitCrit) {
+            countTap(f);
+         }
       }
 
       if (f.phase != PvpBotMod.Phase.FIGHT || f.testName != null) {
@@ -10619,6 +10628,44 @@ final class Fighting {
       BlockPos high = BlockPos.ofFloored(bx, target.getY() + 1.5, bz);
       return !world.getBlockState(low).getCollisionShape(world, low).isEmpty()
          && !world.getBlockState(high).getCollisionShape(world, high).isEmpty();
+   }
+
+   /** the tap rule covers sword and axe fighting while S-tap or W-tap is on. */
+   static boolean tapRule(PvpBotMod.Fight f, ServerPlayerEntity bot) {
+      ItemStack held = bot.getMainHandStack();
+      return (PvpBotMod.STAP.on() || PvpBotMod.WTAP.on()) && !f.bsActive && (held.isIn(ItemTags.SWORDS) || held.isIn(ItemTags.AXES));
+   }
+
+   /** true while the bot keeps landing taps (the last one at most 2 seconds ago): no combat jumps. */
+   static boolean tapChain(PvpBotMod.Fight f) {
+      return f.lastTapTick > 0 && PvpBotMod.globalTick - f.lastTapTick <= 40;
+   }
+
+   /** the target's crosshair is on the bot (hitbox widened a little). */
+   static boolean aimOnBot(ServerPlayerEntity target, ServerPlayerEntity bot) {
+      Vec3d eye = target.getEyePos();
+      Box box = bot.getBoundingBox().expand(0.2);
+      return box.contains(eye) || box.raycast(eye, eye.add(target.getRotationVec(1.0F).multiply(8.0))).isPresent();
+   }
+
+   /** a crit is allowed after 3 to 5 taps, and only while the target is not aiming at the bot. */
+   static boolean tapCritDue(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      return f.tapGoal > 0 && f.tapCount >= f.tapGoal && !aimOnBot(target, bot);
+   }
+
+   static void countTap(PvpBotMod.Fight f) {
+      if (f.tapGoal == 0 || PvpBotMod.globalTick - f.lastTapTick > 100) {
+         f.tapCount = 0;
+         f.tapGoal = 3 + ThreadLocalRandom.current().nextInt(3);
+      }
+
+      f.tapCount++;
+      f.lastTapTick = PvpBotMod.globalTick;
+   }
+
+   static void usedTapCrit(PvpBotMod.Fight f) {
+      f.tapCount = 0;
+      f.tapGoal = 3 + ThreadLocalRandom.current().nextInt(3);
    }
 
    /** a hit landed: plan the S-tap or W-tap, and after a normal hit maybe the A/D side step. */
@@ -11111,7 +11158,7 @@ final class Fighting {
       boolean ready = bot.getAttackCooldownProgress(0.5F) >= 1.0F;
       double reach = BotSupport.reachDistance(bot, target);
       if (now - f.trapPhaseTick >= 3 && ready && reach <= BotSupport.meleeReach()) {
-         boolean noJump = BotSupport.speedNoJump(bot, f) || critMissLocked(f);
+         boolean noJump = BotSupport.speedNoJump(bot, f) || critMissLocked(f) || tapRule(f, bot) && !tapCritDue(f, bot, target) && now - f.trapJumpTick > 15;
          boolean hit = false;
          if (!bot.isOnGround()) {
             if (bot.getVelocity().y < 0.0) {
@@ -11122,6 +11169,7 @@ final class Fighting {
          } else if (now >= f.trapJumpTick + 8) {
             BotSupport.run(server, "player " + name + " jump once");
             f.trapJumpTick = now;
+            usedTapCrit(f);
          }
 
          if (hit) {
@@ -11484,7 +11532,7 @@ final class Fighting {
 
                   boolean archer = PvpBotMod.ARCHER_RUSH.on()
                      && (target.getMainHandStack().isOf(Items.BOW) || target.getMainHandStack().isOf(Items.CROSSBOW));
-                  if (vulnerable && PvpBotMod.FALL_CRIT.on() && !BotSupport.speedNoJump(bot, f) && !critMissLocked(f) && bot.isOnGround() && !f.hopping && !f.crit && dist <= PvpBotMod.JUMP_RANGE.value && (circleOn || !critSuppressed(f))) {
+                  if (vulnerable && !tapRule(f, bot) && PvpBotMod.FALL_CRIT.on() && !BotSupport.speedNoJump(bot, f) && !critMissLocked(f) && bot.isOnGround() && !f.hopping && !f.crit && dist <= PvpBotMod.JUMP_RANGE.value && (circleOn || !critSuppressed(f))) {
                      BotSupport.run(server, "player " + name + " jump once");
                   }
 
@@ -11621,11 +11669,11 @@ final class Fighting {
                      if (!f.edgeHold) {
                         boolean tapActive = f.hmStage != 0 && PvpBotMod.globalTick >= f.hmStart;
                         if (f.hopping) {
-                           if (!PvpBotMod.BUNNY_HOP.on() || dist <= PvpBotMod.HOP_STOP.value) {
+                           if (!PvpBotMod.BUNNY_HOP.on() || dist <= PvpBotMod.HOP_STOP.value || tapChain(f)) {
                               BotSupport.run(server, "player " + name + " jump");
                               f.hopping = false;
                            }
-                        } else if (!tapActive && PvpBotMod.BUNNY_HOP.on() && !f.crit && !BotSupport.speedNoJump(bot, f) && dist > PvpBotMod.HOP_STOP.value + 1.0) {
+                        } else if (!tapActive && !tapChain(f) && PvpBotMod.BUNNY_HOP.on() && !f.crit && !BotSupport.speedNoJump(bot, f) && dist > PvpBotMod.HOP_STOP.value + 1.0) {
                            BotSupport.run(server, "player " + name + " jump continuous");
                            f.hopping = true;
                            if (f.keepMode != 1) {
@@ -11782,6 +11830,7 @@ final class Fighting {
                            && !critMissLocked(f)
                            && !kbHold
                            && !stapping
+                           && !tapChain(f)
                            && f.comboLeft <= 0
                            && !f.hopping
                            && !f.crit
@@ -12006,6 +12055,15 @@ final class Fighting {
 
                                  if (tryCrit && BotSupport.speedNoJump(bot, f)) {
                                     tryCrit = false;
+                                 }
+
+                                 if (tapRule(f, bot)) {
+                                    // replaces every other crit trigger: 3 to 5 taps first, and the target looking elsewhere
+                                    tryCrit = PvpBotMod.CRIT_CHANCE.value > 0.0 && tapCritDue(f, bot, target) && bot.isOnGround() && !f.hopping
+                                       && !f.wallArmed && !targetPinned(bot, target) && !critMissLocked(f) && !BotSupport.speedNoJump(bot, f);
+                                    if (tryCrit) {
+                                       usedTapCrit(f);
+                                    }
                                  }
 
                                  if (tryCrit) {
@@ -12841,7 +12899,7 @@ final class Fighting {
 
    /** nearly dead: random hops. */
    static void panicHopStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot) {
-      if (PvpBotMod.CALM_HEAL.on() || PvpBotMod.PANIC_HOP.value <= 0.0 || PvpBotMod.globalTick < f.nextPanicHop || f.phase != PvpBotMod.Phase.FIGHT) {
+      if (PvpBotMod.CALM_HEAL.on() || PvpBotMod.PANIC_HOP.value <= 0.0 || PvpBotMod.globalTick < f.nextPanicHop || tapChain(f) || f.phase != PvpBotMod.Phase.FIGHT) {
          return;
       }
 
@@ -15873,7 +15931,7 @@ final class Fighting {
       }
 
       f.jrHitTick = -1;
-      if (!bot.isOnGround() || BotSupport.inCobweb(bot) || f.blocking) {
+      if (!bot.isOnGround() || BotSupport.inCobweb(bot) || f.blocking || tapChain(f)) {
          return;
       }
 
@@ -15893,7 +15951,7 @@ final class Fighting {
       if (f.jrJumpTick >= 0) {
          if (PvpBotMod.globalTick >= f.jrJumpTick) {
             f.jrJumpTick = -1;
-            if (bot.isOnGround() && !BotSupport.inCobweb(bot)) {
+            if (bot.isOnGround() && !BotSupport.inCobweb(bot) && !tapChain(f)) {
                BotSupport.run(server, "player " + name + " jump once");
             }
          }
@@ -20233,12 +20291,8 @@ final class Fighting {
    static void startPotionRun(MinecraftServer server, String name, PvpBotMod.Fight f, double dist, int kind, double hp) {
       f.thrownMask = 0;
       f.healsRemaining = kind == 1 ? 1 : 0;
-      boolean closeHeal = kind == 1;
-      if (!(dist >= fleeDist(f)) && !closeHeal) {
-         startFlee(server, name, f, 1);
-      } else {
-         enterPotionPhase(server, name, f);
-      }
+      // no running away first: the bot only looks away and throws
+      enterPotionPhase(server, name, f);
    }
 
    static void enterPotionPhase(MinecraftServer server, String name, PvpBotMod.Fight f) {
@@ -20275,28 +20329,9 @@ final class Fighting {
       f.nextEatTick = PvpBotMod.globalTick;
    }
 
-   /** the direction straight away from the target, turned aside when a wall or a drop is in the way. */
-   static float potionAwayYaw(ServerPlayerEntity bot, ServerPlayerEntity target) {
-      double base = Math.toDegrees(Math.atan2(-(bot.getX() - target.getX()), bot.getZ() - target.getZ()));
-      for (double turn : new double[]{0.0, 45.0, -45.0, 80.0, -80.0}) {
-         double rad = Math.toRadians(base + turn);
-         double x = bot.getX() - Math.sin(rad) * 1.3;
-         double z = bot.getZ() + Math.cos(rad) * 1.3;
-         BlockPos head = BlockPos.ofFloored(x, bot.getY() + 1.5, z);
-         World world = BotSupport.sw(bot);
-         if (world.getBlockState(head).getCollisionShape(world, head).isEmpty() && !BotSupport.hazardAt(BotSupport.sw(bot), x, bot.getY(), z)) {
-            return (float)(base + turn);
-         }
-      }
-
-      return (float)base;
-   }
-
    static void potionPhase(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
       int now = PvpBotMod.globalTick;
-      double flat = Math.hypot(target.getX() - bot.getX(), target.getZ() - bot.getZ());
-      boolean safe = flat >= PvpBotMod.POT_SAFE.value;
-      float yaw = potionAwayYaw(bot, target);
+      double yaw = awayYaw(bot, target);
       String yawText = String.format(Locale.ROOT, "%.1f", yaw);
       if (!f.started) {
          f.started = true;
@@ -20331,21 +20366,8 @@ final class Fighting {
             }
          }
 
-         // face away and run; nothing is thrown while the splash could reach the target
-         BotSupport.run(server, "player " + name + " look " + yawText + " " + (safe ? "90" : "10"));
-         BotSupport.run(server, "player " + name + " move forward");
-         BotSupport.run(server, "player " + name + " sprint");
-         if (bot.horizontalCollision && bot.isOnGround()) {
-            BotSupport.run(server, "player " + name + " jump once");
-         }
-
-         if (!safe) {
-            if (now - f.potSessionStart > 70) {
-               endPotions(server, name, f, 60, 100, "could not get far enough from the target, not throwing");
-            }
-
-            return;
-         }
+         // only look away from the target; no running or jumping
+         BotSupport.run(server, "player " + name + " look " + yawText + " 45");
 
          int idx = BotSupport.findPotionIndex(bot, kind);
          int slot = idx < 0 ? -1 : BotSupport.toHotbar(bot, idx, BotSupport.findWeaponSlot(bot));
@@ -20360,11 +20382,6 @@ final class Fighting {
          f.potionStart = now;
       } else if (f.potionStage == 1) {
          if (now - f.potionStart >= 1) {
-            if (!safe) {
-               f.potionStage = 0;
-               return;
-            }
-
             // back to the target, straight down at its own feet
             BotSupport.run(server, "player " + name + " look " + yawText + " 90");
             BotSupport.useOnce(server, name, f);
