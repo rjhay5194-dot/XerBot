@@ -20276,7 +20276,7 @@ final class Fighting {
    }
 
    /** the direction straight away from the target, turned aside when a wall or a drop is in the way. */
-   static float awayYaw(ServerPlayerEntity bot, ServerPlayerEntity target) {
+   static float potionAwayYaw(ServerPlayerEntity bot, ServerPlayerEntity target) {
       double base = Math.toDegrees(Math.atan2(-(bot.getX() - target.getX()), bot.getZ() - target.getZ()));
       for (double turn : new double[]{0.0, 45.0, -45.0, 80.0, -80.0}) {
          double rad = Math.toRadians(base + turn);
@@ -20296,7 +20296,7 @@ final class Fighting {
       int now = PvpBotMod.globalTick;
       double flat = Math.hypot(target.getX() - bot.getX(), target.getZ() - bot.getZ());
       boolean safe = flat >= PvpBotMod.POT_SAFE.value;
-      float yaw = awayYaw(bot, target);
+      float yaw = potionAwayYaw(bot, target);
       String yawText = String.format(Locale.ROOT, "%.1f", yaw);
       if (!f.started) {
          f.started = true;
