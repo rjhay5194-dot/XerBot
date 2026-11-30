@@ -381,12 +381,17 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt WTAP_MAX = opt("wtapmax", "w_tap_hold_max", 4.0, 1.0, 8.0, false, "longest W-tap (ticks without forward)");
    static final PvpBotMod.Opt STAP_SPACE = opt("stapspace", "s_tap_space", 3.3, 3.0, 4.5, false, "after an S-tap hit the bot stays where the target's reach to it is at least this many blocks, until its own hit is nearly ready");
    static final PvpBotMod.Opt STAP_RETURN_AT = opt("stapgoin", "s_tap_go_in_at", 70.0, 30.0, 100.0, false, "attack cooldown percent at which the bot stops holding space and goes back in");
+   static final PvpBotMod.Opt COMBO_PLAIN = opt("combostap", "combo_weight_stap", 60.0, 0.0, 100.0, false, "weight of a plain S-tap (W, S); the three combo weights are shares of their total");
+   static final PvpBotMod.Opt COMBO_WDSA = opt("combowdsa", "combo_weight_wdsa", 23.0, 0.0, 100.0, false, "weight of W, D, S, A (or mirrored: W, A, S, D)");
+   static final PvpBotMod.Opt COMBO_WD = opt("combowd", "combo_weight_wd", 17.0, 0.0, 100.0, false, "weight of W, W+D for 2 ticks, S (or with A)");
+   static final PvpBotMod.Opt DOUBLE_CRIT = opt("doublecrit", "comboed_double_crit", 1.0, 0.0, 1.0, true, "when comboed (2 hits taken in a row) the bot answers with two jump crits");
+   static final PvpBotMod.Opt CHASE_CRIT = opt("spamcrit", "spam_crit_run_or_heal", 1.0, 0.0, 1.0, true, "spam jump crits while the target runs away or eats or drinks");
    static final PvpBotMod.Opt WALL_PRESSURE = opt("wallpressure", "wall_pin_pressure", 1.0, 0.0, 1.0, true, "against a target pinned to a wall the bot only S-taps: no W-tap, no side step, no crit jump");
    static final PvpBotMod.Opt POT_SAFE = opt("potsafe", "potion_safe_distance", 5.0, 4.5, 10.0, false, "not used any more (the bot only looks away and throws, without running first)");
-   static final PvpBotMod.Opt SIDE_HIT_CHANCE = opt("sidehitchance", "side_hit_chance", 80.0, 0.0, 100.0, false, "percent chance that after a hit that is not a crit the bot holds A or D");
-   static final PvpBotMod.Opt SIDE_HIT_MIN = opt("sidehitmin", "side_hit_min", 5.0, 1.0, 20.0, false, "fewest ticks A or D is held after a hit");
-   static final PvpBotMod.Opt SIDE_HIT_MAX = opt("sidehitmax", "side_hit_max", 8.0, 1.0, 20.0, false, "most ticks A or D is held after a hit");
-   static final PvpBotMod.Opt SIDE_HIT_RETURN = opt("sidehitreturn", "side_hit_return_chance", 75.0, 0.0, 100.0, false, "percent chance the bot then strafes back to the line where it landed the hit (otherwise it just goes forward)");
+   static final PvpBotMod.Opt SIDE_HIT_CHANCE = opt("sidehitchance", "side_hit_chance", 80.0, 0.0, 100.0, false, "not used any more (replaced by combowdsa and combowd)");
+   static final PvpBotMod.Opt SIDE_HIT_MIN = opt("sidehitmin", "side_hit_min", 5.0, 1.0, 20.0, false, "not used any more (replaced by combowdsa and combowd)");
+   static final PvpBotMod.Opt SIDE_HIT_MAX = opt("sidehitmax", "side_hit_max", 8.0, 1.0, 20.0, false, "not used any more (replaced by combowdsa and combowd)");
+   static final PvpBotMod.Opt SIDE_HIT_RETURN = opt("sidehitreturn", "side_hit_return_chance", 75.0, 0.0, 100.0, false, "not used any more (replaced by combowdsa and combowd)");
    static final PvpBotMod.Opt KEEP_GAP = opt("keepgap", "keep_gap_blocks", 0.1, 0.0, 2.0, false, "with keeponlyweb on: the bot lets go of forward when the space between it and the target is this many blocks");
    static final PvpBotMod.Opt COMBO_NO_SHIELD = opt("combonoshield", "combo_no_shield", 1.0, 0.0, 1.0, true, "the bot does not raise its shield while it is comboing its target (it still blocks a diving mace)");
    static final PvpBotMod.Opt MISS_STRAFE = opt("missstrafe", "miss_strafe", 2.0, 0.0, 6.0, false, "the bot does not strafe until it has missed this many hits since it started this approach (0 = strafe any time)");
@@ -2851,6 +2856,10 @@ public class PvpBotMod implements ModInitializer {
       int hmReturnEnd;
       int stapRush;
       int tapCount, tapGoal, lastTapTick;
+      int hmPattern, hmAEnd;
+      boolean forceCrit, targetRunning;
+      int punishLeft, punishUntil, nextPunish, runTicks, runSeen;
+      double runX, runZ;
       boolean potHealing;
       int potThrown, potSessionStart, potBlockedUntil;
       double hmX, hmZ, hmUx, hmUz, hmLat;
@@ -3195,6 +3204,10 @@ public class PvpBotMod implements ModInitializer {
          this.approachMisses = 0;
          this.hmStage = 0;
          this.stapRush = 0;
+         this.forceCrit = false;
+         this.targetRunning = false;
+         this.punishLeft = 0;
+         this.runTicks = 0;
          this.webtrapStage = 0;
          this.windStage = 0;
          this.windLoop = false;
@@ -10327,7 +10340,7 @@ final class Fighting {
 
             boolean falling = !self.isOnGround() && self.getVelocity().y < 0.0;
             boolean trapCrit = f.trapStage != 0 && f.tapCount == 0 && PvpBotMod.globalTick - f.trapJumpTick <= 15;
-            if (falling && tapRule(f, self) && !f.crit && !trapCrit) {
+            if (falling && tapRule(f, self) && !f.crit && !trapCrit && !f.forceCrit) {
                // the game never crits on a sprinting hit
                BotSupport.run(server, "player " + name + " sprint");
                self.setSprinting(true);
@@ -10378,9 +10391,13 @@ final class Fighting {
 
       if (f.lastHit && target.isAlive() && f.lastBot != null) {
          planHitMove(f, f.lastBot, target);
-         f.tapSkip = f.hmStage != 0;
-         if (f.tapSkip && !f.lastHitCrit) {
+         f.tapSkip = f.hmStage != 0 || f.forceCrit;
+         if (f.hmStage != 0 && !f.lastHitCrit) {
             countTap(f);
+         }
+
+         if (f.lastHitCrit && f.punishLeft > 0) {
+            f.punishLeft--;
          }
       }
 
@@ -10668,6 +10685,39 @@ final class Fighting {
       f.tapGoal = 3 + ThreadLocalRandom.current().nextInt(3);
    }
 
+   /** decides whether crits are forced right now: answering a combo, or the target is running away or healing. */
+   static void updateForceCrit(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      int now = PvpBotMod.globalTick;
+      double mx = target.getX() - f.runX;
+      double mz = target.getZ() - f.runZ;
+      double ax = target.getX() - bot.getX();
+      double az = target.getZ() - bot.getZ();
+      double al = Math.max(0.1, Math.sqrt(ax * ax + az * az));
+      Vec3d look = target.getRotationVec(1.0F);
+      // running away: moving away from the bot while also facing away (knockback keeps it facing the bot)
+      boolean away = now - f.runSeen == 1 && (mx * ax + mz * az) / al > 0.12 && (look.x * ax + look.z * az) / al > 0.3;
+      f.runTicks = away ? f.runTicks + 1 : 0;
+      f.runX = target.getX();
+      f.runZ = target.getZ();
+      f.runSeen = now;
+      f.targetRunning = PvpBotMod.CHASE_CRIT.on() && f.runTicks >= 6;
+
+      if (PvpBotMod.DOUBLE_CRIT.on() && f.hitsStreak >= 2 && f.punishLeft == 0 && now >= f.nextPunish) {
+         f.punishLeft = 2;
+         f.punishUntil = now + 60;
+         f.nextPunish = now + 80;
+         flog(f, "comboed: answering with a double crit");
+      }
+
+      if (f.punishLeft > 0 && now > f.punishUntil) {
+         f.punishLeft = 0;
+      }
+
+      ItemStack held = bot.getMainHandStack();
+      f.forceCrit = PvpBotMod.CRIT_CHANCE.value > 0.0 && !f.bsActive && (held.isIn(ItemTags.SWORDS) || held.isIn(ItemTags.AXES))
+         && (f.punishLeft > 0 || f.targetRunning || PvpBotMod.CHASE_CRIT.on() && targetHealing(target));
+   }
+
    /** a hit landed: plan the S-tap or W-tap, and after a normal hit maybe the A/D side step. */
    static void planHitMove(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
       f.hmStage = 0;
@@ -10675,7 +10725,7 @@ final class Fighting {
       boolean w = PvpBotMod.WTAP.on();
       boolean sTap = PvpBotMod.STAP.on();
       ItemStack held = bot.getMainHandStack();
-      if (!w && !sTap || !held.isIn(ItemTags.SWORDS) && !held.isIn(ItemTags.AXES)) {
+      if (f.forceCrit || !w && !sTap || !held.isIn(ItemTags.SWORDS) && !held.isIn(ItemTags.AXES)) {
          return;
       }
 
@@ -10695,22 +10745,22 @@ final class Fighting {
       f.hmTapEnd = f.hmStart + lo + ThreadLocalRandom.current().nextInt(hi - lo + 1);
       f.hmGo = false;
       f.hmSide = 0;
-      f.hmSideEnd = f.hmStart;
-      f.hmReturn = false;
-      f.hmSideDone = true;
       f.hmBackEnd = 0;
-      if (!pinned && !f.lastHitCrit && !f.bsActive && chance(PvpBotMod.SIDE_HIT_CHANCE.value)) {
-         int slo = Math.min(PvpBotMod.SIDE_HIT_MIN.asInt(), PvpBotMod.SIDE_HIT_MAX.asInt());
-         int shi = Math.max(PvpBotMod.SIDE_HIT_MIN.asInt(), PvpBotMod.SIDE_HIT_MAX.asInt());
-         f.hmSide = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
-         f.hmSideEnd = f.hmStart + slo + ThreadLocalRandom.current().nextInt(shi - slo + 1);
-         f.hmReturn = chance(PvpBotMod.SIDE_HIT_RETURN.value);
-         f.hmSideDone = false;
+      f.hmPattern = 0;
+      f.hmAEnd = 0;
+      if (f.hmTap == 1 && !pinned && !f.lastHitCrit && !f.bsActive) {
+         // 1: W, W+side for 2 ticks, S.  2: W, side, S, other side.  0: plain W, S
+         double total = PvpBotMod.COMBO_PLAIN.value + PvpBotMod.COMBO_WDSA.value + PvpBotMod.COMBO_WD.value;
+         double roll = ThreadLocalRandom.current().nextDouble() * total;
+         f.hmPattern = roll < PvpBotMod.COMBO_WDSA.value ? 2 : (roll < PvpBotMod.COMBO_WDSA.value + PvpBotMod.COMBO_WD.value ? 1 : 0);
+         if (f.hmPattern != 0) {
+            f.hmSide = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+         }
       }
 
       f.hmKeys = 99;
       f.hmStage = 1;
-      flog(f, (f.hmTap == 1 ? "s-tap" : "w-tap") + (pinned ? " (target pinned to a wall)" : "") + (f.hmSide != 0 ? " + side step" : ""));
+      flog(f, (f.hmTap == 1 ? "s-tap" : "w-tap") + (pinned ? " (target pinned to a wall)" : "") + (f.hmPattern == 2 ? " W-D-S-A" : f.hmPattern == 1 ? " W-D-S" : "") + (f.hmSide < 0 ? " (mirrored)" : ""));
    }
 
    /** gives the movement back to the normal fight logic: forward and sprint (never sprint during a crit). */
@@ -10739,7 +10789,7 @@ final class Fighting {
          planHitMove(f, bot, target);
          f.hmStart = now;
          f.hmSide = 0;
-         f.hmSideDone = true;
+         f.hmPattern = 0;
       }
 
       if (f.hmStage == 0 || now < f.hmStart) {
@@ -10764,8 +10814,7 @@ final class Fighting {
 
       boolean pinned = targetPinned(bot, target);
       if (pinned) {
-         f.hmSide = 0;
-         f.hmSideDone = true;
+         f.hmPattern = 0;
       }
 
       int elapsed = now - f.hmStart;
@@ -10779,7 +10828,15 @@ final class Fighting {
       uz /= ul;
       int axis = 0;
       boolean releasing = false;
-      if (!f.hmGo) {
+      int side = 0;
+      // the side key comes first, for 2 ticks with W still held
+      int lead = f.hmPattern != 0 ? 2 : 0;
+      if (!f.hmGo && elapsed < lead) {
+         axis = 1;
+         side = f.hmSide;
+         releasing = true;
+      } else if (!f.hmGo) {
+         elapsed -= lead;
          if (f.hmTap == 2) {
             releasing = now < f.hmTapEnd;
             f.hmGo = !releasing;
@@ -10792,6 +10849,14 @@ final class Fighting {
             if (firstPress) {
                axis = -1;
                f.hmBackEnd = elapsed;
+            } else if (f.hmPattern == 2 && (f.hmAEnd == 0 || now < f.hmAEnd)) {
+               // after S: the opposite side key alone for 2 ticks
+               if (f.hmAEnd == 0) {
+                  f.hmAEnd = now + 2;
+               }
+
+               side = -f.hmSide;
+               releasing = true;
             } else if (recharging) {
                // hold the space: step back if it can reach again, drift forward only if far out
                axis = theirReach < space ? -1 : (theirReach > space + 0.5 ? 1 : 0);
@@ -10812,32 +10877,7 @@ final class Fighting {
          axis = 0;
       }
 
-      int side = 0;
-      if (!f.hmSideDone) {
-         // how far the bot is to the side of the line it was on when it hit
-         double lat = (bot.getX() - f.hmX) * f.hmUz - (bot.getZ() - f.hmZ) * f.hmUx;
-         if (f.hmStage == 1 && now >= f.hmSideEnd) {
-            if (f.hmReturn && Math.abs(lat) > 0.15) {
-               f.hmStage = 2;
-               f.hmLat = lat;
-               f.hmReturnEnd = now + (f.hmSideEnd - f.hmStart) + 3;
-            } else {
-               f.hmSideDone = true;
-            }
-         }
-
-         if (!f.hmSideDone && f.hmStage == 2) {
-            if (now >= f.hmReturnEnd || Math.abs(lat) <= 0.15 || lat * f.hmLat < 0.0) {
-               f.hmSideDone = true;
-            } else {
-               side = -f.hmSide;
-            }
-         } else if (!f.hmSideDone) {
-            side = f.hmSide;
-         }
-      }
-
-      if (f.hmGo && f.hmSideDone) {
+      if (f.hmGo) {
          endHitMove(server, name, f);
          return false;
       }
@@ -10888,7 +10928,7 @@ final class Fighting {
       }
 
       double gap = Math.hypot(target.getX() - bot.getX(), target.getZ() - bot.getZ()) - 0.6;
-      int want = gap > 1.5 ? 1 : 0;
+      int want = gap > (f.targetRunning ? 0.5 : 1.5) ? 1 : 0;
       if (want != f.keepMode) {
          f.keepMode = want;
          f.strafeDir = 0;
@@ -10896,6 +10936,15 @@ final class Fighting {
          if (want > 0) {
             BotSupport.run(server, "player " + name + " move forward");
          }
+      }
+
+      if (f.targetRunning && (bot.isOnGround() || bot.getVelocity().y >= 0.0)) {
+         // sprint on the way up so a runner cannot get away; sprint is let go again while falling
+         if (!bot.isSprinting()) {
+            BotSupport.run(server, "player " + name + " sprint");
+         }
+
+         return;
       }
 
       f.sprintHoldUntil = Math.max(f.sprintHoldUntil, PvpBotMod.globalTick + 1);
@@ -11409,6 +11458,8 @@ final class Fighting {
          }
       }
 
+      updateForceCrit(f, bot, target);
+
       if (f.cocoonCritPending) {
          f.cocoonCritPending = false;
          if (BotSupport.cocoonCritReady(bot, f) && startCocoon(server, name, f, bot)) {
@@ -11673,7 +11724,7 @@ final class Fighting {
                               BotSupport.run(server, "player " + name + " jump");
                               f.hopping = false;
                            }
-                        } else if (!tapActive && !tapChain(f) && PvpBotMod.BUNNY_HOP.on() && !f.crit && !BotSupport.speedNoJump(bot, f) && dist > PvpBotMod.HOP_STOP.value + 1.0) {
+                        } else if (!tapActive && !tapChain(f) && !f.forceCrit && PvpBotMod.BUNNY_HOP.on() && !f.crit && !BotSupport.speedNoJump(bot, f) && dist > PvpBotMod.HOP_STOP.value + 1.0) {
                            BotSupport.run(server, "player " + name + " jump continuous");
                            f.hopping = true;
                            if (f.keepMode != 1) {
@@ -11944,6 +11995,7 @@ final class Fighting {
                            f.threatHold = false;
                         } else if (PvpBotMod.SHIELD_CHANCE.value > 0.0
                            && !shieldHeldBack(f)
+                           && !f.forceCrit
                            && f.critChainUntil <= PvpBotMod.globalTick
                            && !ready
                            && dist <= PvpBotMod.SHIELD_RANGE.value
@@ -11996,7 +12048,8 @@ final class Fighting {
                            boolean stapCrit = f.stapCritLeft > 0 && !f.wallArmed;
                            boolean sureCrit = !f.wallArmed && (f.alwaysCritRoll && alwaysCritNow(bot, target, dist) || stapCrit);
                            boolean critPossible = (PvpBotMod.CRIT_CHANCE.value > 0.0 || sureCrit) && dist <= PvpBotMod.CRIT_RANGE.value || stapCrit && dist <= 6.0;
-                           if (ready && (reach <= BotSupport.meleeReach() || critPossible || guaranteedWebCrit || f.punishCrit)) {
+                           boolean forcedRange = f.forceCrit && reach <= BotSupport.meleeReach() + (f.targetRunning ? 1.0 : 0.3);
+                           if (ready && (reach <= BotSupport.meleeReach() || critPossible || guaranteedWebCrit || f.punishCrit || forcedRange)) {
                               if (f.reactAt < 0) {
                                  int lo = Math.min(PvpBotMod.REACT_MIN.asInt(), PvpBotMod.REACT_MAX.asInt());
                                  int hi = Math.max(PvpBotMod.REACT_MIN.asInt(), PvpBotMod.REACT_MAX.asInt());
@@ -12064,6 +12117,11 @@ final class Fighting {
                                     if (tryCrit) {
                                        usedTapCrit(f);
                                     }
+                                 }
+
+                                 if (f.forceCrit) {
+                                    // double crit or spam crit: no tap count, aim check or miss lock
+                                    tryCrit = bot.isOnGround() && !f.hopping && !BotSupport.speedNoJump(bot, f);
                                  }
 
                                  if (tryCrit) {
@@ -20786,7 +20844,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
