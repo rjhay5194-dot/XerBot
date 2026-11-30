@@ -381,16 +381,20 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt WTAP_MAX = opt("wtapmax", "w_tap_hold_max", 4.0, 1.0, 8.0, false, "longest W-tap (ticks without forward)");
    static final PvpBotMod.Opt STAP_SPACE = opt("stapspace", "s_tap_space", 3.3, 3.0, 4.5, false, "after an S-tap hit the bot stays where the target's reach to it is at least this many blocks, until its own hit is nearly ready");
    static final PvpBotMod.Opt STAP_RETURN_AT = opt("stapgoin", "s_tap_go_in_at", 70.0, 30.0, 100.0, false, "attack cooldown percent at which the bot stops holding space and goes back in");
-   static final PvpBotMod.Opt COMBO_PLAIN = opt("combostap", "combo_w_stap", 30.0, 0.0, 100.0, false, "weight of a plain S-tap (W, S); the three combo weights are shares of their total");
-   static final PvpBotMod.Opt COMBO_WDSA = opt("combowdsa", "combo_w_wdsa", 40.0, 0.0, 100.0, false, "weight of W, D, S, A (or mirrored: W, A, S, D)");
-   static final PvpBotMod.Opt COMBO_WD = opt("combowd", "combo_w_wd", 30.0, 0.0, 100.0, false, "weight of W, W+D for 2 ticks, S (or with A)");
+   static final PvpBotMod.Opt COMBO_PLAIN = opt("combostap", "combo2_w_stap", 10.0, 0.0, 100.0, false, "weight of a plain S-tap (W, S); the three combo weights are shares of their total");
+   static final PvpBotMod.Opt COMBO_WDSA = opt("combowdsa", "combo2_w_wdsa", 50.0, 0.0, 100.0, false, "weight of W, D, S, A (or mirrored: W, A, S, D)");
+   static final PvpBotMod.Opt COMBO_WD = opt("combowd", "combo2_w_wd", 40.0, 0.0, 100.0, false, "weight of W, W+D for 2 ticks, S (or with A)");
    static final PvpBotMod.Opt PUSH_CHANCE = opt("pushchance", "push_chance", 25.0, 0.0, 100.0, false, "percent of landed hits followed by a Push: quick W reset, then hold W and stay close");
-   static final PvpBotMod.Opt PUSH_CRIT = opt("pushcrit", "push_crit_chance", 70.0, 0.0, 100.0, false, "percent of Pushes followed by a quick jump crit (never with Speed)");
+   static final PvpBotMod.Opt PUSH_CRIT = opt("pushcrit", "push_always_crit_chance", 100.0, 0.0, 100.0, false, "percent of Pushes followed by a quick jump crit (also with Speed)");
    static final PvpBotMod.Opt DISTANCE_CHANCE = opt("distancechance", "distance_chance", 20.0, 0.0, 100.0, false, "percent of landed hits followed by Distance: an S-tap that keeps more room for longer");
    static final PvpBotMod.Opt DISTANCE_EXTRA = opt("distanceextra", "distance_extra_blocks", 0.5, 0.0, 1.5, false, "blocks added to s_tap_space during Distance");
    static final PvpBotMod.Opt DODGE_CHANCE = opt("dodgechance", "dodge_chance", 50.0, 0.0, 100.0, false, "percent of taps where the bot Dodges: stays out while the target's swing is ready and aimed at it");
    static final PvpBotMod.Opt HIT_WAIT = opt("hitwait", "hit_wait_max_ticks", 8.0, 0.0, 20.0, false, "most ticks a ready swing is held until it can really land (0 = off)");
    static final PvpBotMod.Opt BUFF_DIST = opt("buffdist", "buff_potion_distance", 4.0, 0.0, 8.0, false, "preferred distance to the target for splashing speed or strength (after 5 seconds without it, 2.5 is enough)");
+   static final PvpBotMod.Opt SIDE_TICKS = opt("sideticks", "combo_side_ticks", 4.0, 1.0, 8.0, false, "ticks each A or D press of a combo strafe is held (shorter with Speed)");
+   static final PvpBotMod.Opt REPOSITION = opt("reposition", "combo_reposition", 1.0, 0.0, 1.0, true, "on every 4th hit in a row the bot holds S with A or D");
+   static final PvpBotMod.Opt REPOSITION_MIN = opt("repositionmin", "combo_reposition_min", 2.0, 1.0, 10.0, false, "fewest ticks of a reposition (before the Speed adjustment)");
+   static final PvpBotMod.Opt REPOSITION_MAX = opt("repositionmax", "combo_reposition_max", 5.0, 1.0, 10.0, false, "most ticks of a reposition (before the Speed adjustment)");
    static final PvpBotMod.Opt DOUBLE_CRIT = opt("doublecrit", "comboed_double_crit", 1.0, 0.0, 1.0, true, "when comboed (2 hits taken in a row) the bot answers with two jump crits");
    static final PvpBotMod.Opt CHASE_CRIT = opt("spamcrit", "spam_crit_run_or_heal", 1.0, 0.0, 1.0, true, "spam jump crits while the target runs away or eats or drinks");
    static final PvpBotMod.Opt WALL_PRESSURE = opt("wallpressure", "wall_pin_pressure", 1.0, 0.0, 1.0, true, "against a target pinned to a wall the bot only S-taps: no W-tap, no side step, no crit jump");
@@ -2865,6 +2869,7 @@ public class PvpBotMod implements ModInitializer {
       int tapCount, tapGoal, lastTapTick;
       int hmPattern, hmAEnd;
       boolean hmDistance, hmDodge, pushCrit;
+      int chainHits, chainTick, hmRepoTicks;
       int pushUntil, hitWaitFrom, hitWaitSeen, speedThrown = -1000, strengthThrown = -1000, speedMissing, strengthMissing;
       boolean forceCrit, targetRunning;
       int punishLeft, punishUntil, nextPunish, runTicks, runSeen;
@@ -3214,6 +3219,7 @@ public class PvpBotMod implements ModInitializer {
          this.hmStage = 0;
          this.stapRush = 0;
          this.pushCrit = false;
+         this.chainHits = 0;
          this.forceCrit = false;
          this.targetRunning = false;
          this.punishLeft = 0;
@@ -10420,6 +10426,12 @@ final class Fighting {
       }
 
       if (f.lastHit && target.isAlive() && f.lastBot != null) {
+         if (PvpBotMod.globalTick - f.chainTick > 60) {
+            f.chainHits = 0;
+         }
+
+         f.chainHits++;
+         f.chainTick = PvpBotMod.globalTick;
          planHitMove(f, f.lastBot, target);
          f.tapSkip = f.hmStage != 0 || f.forceCrit;
          if (f.hmStage != 0 && !f.lastHitCrit) {
@@ -10811,12 +10823,19 @@ final class Fighting {
       f.hmTap = !pinned && w && (!sTap || chance(PvpBotMod.WTAP_CHANCE.value)) ? 2 : 1;
       f.hmDistance = false;
       f.pushCrit = false;
-      if (!pinned && !f.bsActive) {
+      boolean inCombo = sTap && !pinned && !f.bsActive && f.chainHits >= 2;
+      boolean reposition = inCombo && PvpBotMod.REPOSITION.on() && f.chainHits % 4 == 0;
+      if (inCombo) {
+         // strafes live on S-taps, so a combo does not use W-taps
+         f.hmTap = 1;
+      }
+
+      if (!pinned && !f.bsActive && !reposition) {
          double tactic = ThreadLocalRandom.current().nextDouble() * 100.0;
          if (tactic < PvpBotMod.PUSH_CHANCE.value) {
             f.hmTap = 3;
-            f.pushCrit = !f.lastHitCrit && PvpBotMod.CRIT_CHANCE.value > 0.0 && chance(PvpBotMod.PUSH_CRIT.value);
-            f.pushUntil = now + 25;
+            f.pushCrit = PvpBotMod.CRIT_CHANCE.value > 0.0 && chance(PvpBotMod.PUSH_CRIT.value);
+            f.pushUntil = now + 35;
          } else if (sTap && tactic < PvpBotMod.PUSH_CHANCE.value + PvpBotMod.DISTANCE_CHANCE.value) {
             f.hmTap = 1;
             f.hmDistance = true;
@@ -10833,8 +10852,16 @@ final class Fighting {
       f.hmBackEnd = 0;
       f.hmPattern = 0;
       f.hmAEnd = 0;
-      if (f.hmTap == 1 && !pinned && !f.lastHitCrit && !f.bsActive) {
-         // 1: W, W+side for 2 ticks, S.  2: W, side, S, other side.  0: plain W, S
+      f.hmRepoTicks = 0;
+      if (reposition) {
+         // 3: S together with A or D, then the S-tap carries on
+         f.hmPattern = 3;
+         f.hmSide = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+         int rlo = Math.min(PvpBotMod.REPOSITION_MIN.asInt(), PvpBotMod.REPOSITION_MAX.asInt());
+         int rhi = Math.max(PvpBotMod.REPOSITION_MIN.asInt(), PvpBotMod.REPOSITION_MAX.asInt());
+         f.hmRepoTicks = speedKeys(bot, rlo + ThreadLocalRandom.current().nextInt(rhi - rlo + 1));
+      } else if (f.hmTap == 1 && inCombo) {
+         // 1: W, W+side, S.  2: W, side, S, other side.  0: plain W, S
          double total = PvpBotMod.COMBO_PLAIN.value + PvpBotMod.COMBO_WDSA.value + PvpBotMod.COMBO_WD.value;
          double roll = ThreadLocalRandom.current().nextDouble() * total;
          f.hmPattern = roll < PvpBotMod.COMBO_WDSA.value ? 2 : (roll < PvpBotMod.COMBO_WDSA.value + PvpBotMod.COMBO_WD.value ? 1 : 0);
@@ -10845,7 +10872,7 @@ final class Fighting {
 
       f.hmKeys = 99;
       f.hmStage = 1;
-      flog(f, (f.hmTap == 3 ? "push" : f.hmDistance ? "distance s-tap" : f.hmTap == 1 ? "s-tap" : "w-tap") + (f.hmDodge ? " + dodge ready" : "") + (pinned ? " (target pinned to a wall)" : "") + (f.hmPattern == 2 ? " W-D-S-A" : f.hmPattern == 1 ? " W-D-S" : "") + (f.hmSide < 0 ? " (mirrored)" : ""));
+      flog(f, (f.hmTap == 3 ? "push" : f.hmDistance ? "distance s-tap" : f.hmTap == 1 ? "s-tap" : "w-tap") + (f.hmDodge ? " + dodge ready" : "") + " hit " + f.chainHits + (pinned ? " (target pinned to a wall)" : "") + (f.hmPattern == 3 ? " reposition S+side " + f.hmRepoTicks + "t" : f.hmPattern == 2 ? " W-D-S-A" : f.hmPattern == 1 ? " W-D-S" : "") + (f.hmSide < 0 ? " (mirrored)" : ""));
    }
 
    /** gives the movement back to the normal fight logic: forward and sprint (never sprint during a crit). */
@@ -10884,7 +10911,7 @@ final class Fighting {
       }
 
       if (!target.isAlive() || dist > 6.0 || f.crit || f.blocking || f.paused || f.edgeHold || BotSupport.inCobweb(bot)
-         || f.hmKeys == 99 && now > f.hmStart + 3 || now > f.hmStart + 40) {
+         || f.hmKeys == 99 && now > f.hmStart + 3 || now > f.hmStart + 48) {
          if (f.hmKeys != 99) {
             endHitMove(server, name, f);
          } else {
@@ -10917,9 +10944,9 @@ final class Fighting {
       boolean releasing = false;
       int side = 0;
       // the side key comes first, for 2 ticks with W still held
-      int lead = f.hmPattern != 0 ? speedKeys(bot, 2) : 0;
+      int lead = f.hmPattern == 3 ? f.hmRepoTicks : f.hmPattern != 0 ? speedKeys(bot, PvpBotMod.SIDE_TICKS.asInt()) : 0;
       if (!f.hmGo && elapsed < lead) {
-         axis = 1;
+         axis = f.hmPattern == 3 ? -1 : 1;
          side = f.hmSide;
          releasing = true;
       } else if (!f.hmGo) {
@@ -10942,7 +10969,7 @@ final class Fighting {
             } else if (f.hmPattern == 2 && (f.hmAEnd == 0 || now < f.hmAEnd)) {
                // after S: the opposite side key alone for 2 ticks
                if (f.hmAEnd == 0) {
-                  f.hmAEnd = now + speedKeys(bot, 2);
+                  f.hmAEnd = now + speedKeys(bot, PvpBotMod.SIDE_TICKS.asInt());
                }
 
                side = -f.hmSide;
@@ -11527,6 +11554,7 @@ final class Fighting {
       if (botHurtBy == target && botHurtStampNow != f.botHurtStamp) {
          f.botHurtStamp = botHurtStampNow;
          f.hitsStreak++;
+         f.chainHits = 0;
          f.landStreak = 0;
          f.landGoal = -1;
          f.confidence = Math.max(-1.0, f.confidence - 0.10);
@@ -12089,6 +12117,7 @@ final class Fighting {
                         } else if (PvpBotMod.SHIELD_CHANCE.value > 0.0
                            && !shieldHeldBack(f)
                            && !f.forceCrit
+                           && !(f.pushCrit && PvpBotMod.globalTick < f.pushUntil)
                            && f.critChainUntil <= PvpBotMod.globalTick
                            && !ready
                            && dist <= PvpBotMod.SHIELD_RANGE.value
@@ -12145,12 +12174,14 @@ final class Fighting {
                            // push crit: jump while the sword is still recharging, so it is ready on the way down
                            boolean pushJump = f.pushCrit && PvpBotMod.globalTick < f.pushUntil && bot.getAttackCooldownProgress(0.5F) >= 0.55F
                               && reach <= BotSupport.meleeReach() + 0.3 && bot.isOnGround() && !f.hopping && !f.wallArmed && !targetPinned(bot, target)
-                              && !BotSupport.speedNoJump(bot, f);
+                              // Speed does not block a push crit; snap strafe and crystal fights still do
+                              && (!BotSupport.speedNoJump(bot, f) || hasSpeed(bot) && PvpBotMod.globalTick >= f.snapUntil);
                            if (pushJump) {
                               f.reactAt = PvpBotMod.globalTick;
                            }
 
-                           if (pushJump || ready && (reach <= BotSupport.meleeReach() || critPossible || guaranteedWebCrit || f.punishCrit || forcedRange)) {
+                           boolean pushWait = !pushJump && f.pushCrit && PvpBotMod.globalTick < f.pushUntil;
+                           if (pushJump || !pushWait && ready && (reach <= BotSupport.meleeReach() || critPossible || guaranteedWebCrit || f.punishCrit || forcedRange)) {
                               if (f.reactAt < 0) {
                                  int lo = Math.min(PvpBotMod.REACT_MIN.asInt(), PvpBotMod.REACT_MAX.asInt());
                                  int hi = Math.max(PvpBotMod.REACT_MIN.asInt(), PvpBotMod.REACT_MAX.asInt());
@@ -20961,7 +20992,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
