@@ -344,10 +344,10 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt OPENING_WAIT = opt("openwait", "opening_wait", 80.0, 20.0, 400.0, false, "ticks the bot waits for the target to make the first move before it rushes in");
    static final PvpBotMod.Opt OPENWEB_CHANCE = opt("openwebchance", "opening_web_chance", 40.0, 0.0, 100.0, false, "percent chance to place webs in front of the bot during the opening");
    static final PvpBotMod.Opt OPENWEB_COUNT = opt("openwebcount", "opening_web_count", 4.0, 2.0, 4.0, false, "most webs placed in the opening (2 up to this many)");
-   static final PvpBotMod.Opt FLICK_TURNS = opt("flickturns", "flick_turns", 1.0, 0.0, 1.0, true, "big turns start fast and slow down, like a mouse flick");
-   static final PvpBotMod.Opt SURPRISE_CHANCE = opt("surprisechance", "surprise_chance", 80.0, 0.0, 100.0, false, "percent chance the bot is caught off guard when the target suddenly strafes off its aim, and is late to aim back at it");
-   static final PvpBotMod.Opt SURPRISE_MIN = opt("surprisedelaymin", "surprise_delay_min", 4.0, 0.0, 30.0, false, "shortest ticks the bot stays slow to aim after being surprised");
-   static final PvpBotMod.Opt SURPRISE_MAX = opt("surprisedelaymax", "surprise_delay_max", 10.0, 0.0, 40.0, false, "longest ticks the bot stays slow to aim after being surprised");
+   static final PvpBotMod.Opt FLICK_TURNS = opt("flickturns", "flick_turns", 1.0, 0.0, 1.0, true, "not used any more (the bot now turns back to its target at once)");
+   static final PvpBotMod.Opt SURPRISE_CHANCE = opt("surprisechance", "surprise_chance", 80.0, 0.0, 100.0, false, "not used any more (the bot now turns back to its target at once)");
+   static final PvpBotMod.Opt SURPRISE_MIN = opt("surprisedelaymin", "surprise_delay_min", 4.0, 0.0, 30.0, false, "not used any more (the bot now turns back to its target at once)");
+   static final PvpBotMod.Opt SURPRISE_MAX = opt("surprisedelaymax", "surprise_delay_max", 10.0, 0.0, 40.0, false, "not used any more (the bot now turns back to its target at once)");
    static final PvpBotMod.Opt AIM_FAST = opt("aimfast", "aim_fast", 60.0, 0.0, 100.0, false, "how much a fast moving target (across the bot's view, up or down counts extra) hurts the bot's melee aim: more lag, aim error and slower turning, so swings can miss. The bot's own movement never costs aim. 0 = off");
    static final PvpBotMod.Opt AIM_FAST_START = opt("aimfaststart", "aim_fast_start", 0.12, 0.02, 0.5, false, "target speed across the bot's view (blocks per tick) where the fast-target aim penalty starts (walking sideways is about 0.2)");
    static final PvpBotMod.Opt AIM_FAST_MAX = opt("aimfastmax", "aim_fast_max", 14.0, 1.0, 40.0, false, "largest random aim error in degrees the fast-target penalty adds");
@@ -395,6 +395,14 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt REPOSITION = opt("reposition", "combo_reposition", 1.0, 0.0, 1.0, true, "on every 4th hit in a row the bot holds S with A or D");
    static final PvpBotMod.Opt REPOSITION_MIN = opt("repositionmin", "combo_reposition_min", 2.0, 1.0, 10.0, false, "fewest ticks of a reposition (before the Speed adjustment)");
    static final PvpBotMod.Opt REPOSITION_MAX = opt("repositionmax", "combo_reposition_max", 5.0, 1.0, 10.0, false, "most ticks of a reposition (before the Speed adjustment)");
+   static final PvpBotMod.Opt AXE_MODE = opt("axemode", "axe_mode", 1.0, 0.0, 1.0, true, "axe gamemode play for a bot with an axe, shield, sword and a crossbow or bow");
+   static final PvpBotMod.Opt AXE_DIST = opt("axedist", "axe_swap_distance", 4.5, 3.0, 8.0, false, "with the target at least this far the axe has time to recharge, so the bot takes it out");
+   static final PvpBotMod.Opt AXE_SHIELD = opt("axeshield", "axe_shield_chance", 80.0, 0.0, 100.0, false, "percent chance to block each good moment (axe gamemode)");
+   static final PvpBotMod.Opt KB_SHOT = opt("kbshot", "knockback_crossbow_shot", 1.0, 0.0, 1.0, true, "axe gamemode: when a hit knocks the bot 2 blocks away, it fires a loaded crossbow at once");
+   static final PvpBotMod.Opt SLOW_CRIT = opt("slowcrit", "slow_target_crit", 1.0, 0.0, 1.0, true, "spam crits while the target is not sprinting and moving slowly");
+   static final PvpBotMod.Opt SLOW_SPEED = opt("slowspeed", "slow_target_speed", 0.12, 0.02, 0.25, false, "blocks per tick under which the target counts as slow (walking is about 0.22)");
+   static final PvpBotMod.Opt MISS_BAIT = opt("missbait", "miss_wait_and_punish", 1.0, 0.0, 1.0, true, "after a miss, if the target is about to hit, the bot holds its swing, takes the hit and punishes with a crit");
+   static final PvpBotMod.Opt KNOCK_CRIT = opt("knockcrit", "knockback_landing_crit", 1.0, 0.0, 1.0, true, "after being hit, crit while falling back to the ground");
    static final PvpBotMod.Opt DOUBLE_CRIT = opt("doublecrit", "comboed_double_crit", 1.0, 0.0, 1.0, true, "when comboed (2 hits taken in a row) the bot answers with two jump crits");
    static final PvpBotMod.Opt CHASE_CRIT = opt("spamcrit", "spam_crit_run_or_heal", 1.0, 0.0, 1.0, true, "spam jump crits while the target runs away or eats or drinks");
    static final PvpBotMod.Opt WALL_PRESSURE = opt("wallpressure", "wall_pin_pressure", 1.0, 0.0, 1.0, true, "against a target pinned to a wall the bot only S-taps: no W-tap, no side step, no crit jump");
@@ -431,8 +439,7 @@ public class PvpBotMod implements ModInitializer {
       "wallwebcooldown", "wall_web_cooldown", 120.0, 10.0, 600.0, false, "ticks before the wall web can be used again"
    );
    static final PvpBotMod.Opt TURN_SPEED = opt(
-      "turnspeed", "turn_speed", 25.0, 5.0, 180.0, false, "max degrees per tick the bot turns toward a target that moved to its side or back"
-   );
+      "turnspeed", "turn_speed", 25.0, 5.0, 180.0, false, "not used any more (the bot now turns back to its target at once)");
    static final PvpBotMod.Opt MACEFINISH_CHANCE = opt(
       "macefinishaggro", "mace_finish_aggro", 95.0, 0.0, 100.0, false, "percent chance to attack aggressively with crits after a clean mace hit leaves the target very low"
    );
@@ -2870,6 +2877,11 @@ public class PvpBotMod implements ModInitializer {
       int hmPattern, hmAEnd;
       boolean hmDistance, hmDodge, pushCrit;
       int chainHits, chainTick, hmRepoTicks;
+      int slowTicks, missBaitUntil, baitSwung, nextBait, counterUntil, counterFrom, punishJumpUntil;
+      boolean counterAir, counterCrit;
+      boolean axeShield, ownShieldWasDown, targetShieldWasDown, kbArmed;
+      int axeSince, axeUsedTick = -1000, axeBase, axeNear, axeShieldNext, axeShieldMax, kbTick = -1000;
+      double kbFromX, kbFromZ;
       int pushUntil, hitWaitFrom, hitWaitSeen, speedThrown = -1000, strengthThrown = -1000, speedMissing, strengthMissing;
       boolean forceCrit, targetRunning;
       int punishLeft, punishUntil, nextPunish, runTicks, runSeen;
@@ -5707,33 +5719,6 @@ final class BotSupport {
     * a target that is far off to the side or behind is not locked onto at once: the bot turns toward it at most turnspeed degrees per aim tick.
     * returns null when the target is already roughly in front.
     */
-   static String limitedTurn(String name, ServerPlayerEntity bot, ServerPlayerEntity target) {
-      double dx = target.getX() - bot.getX();
-      double dz = target.getZ() - bot.getZ();
-      double hl = Math.sqrt(dx * dx + dz * dz);
-      if (hl < 0.4) {
-         return null;
-      }
-
-      double want = Math.toDegrees(Math.atan2(-dx, dz));
-      double diff = wrapDegrees(want - bot.getYaw());
-      if (Math.abs(diff) <= 50.0) {
-         return null;
-      }
-
-      double step = Math.max(5.0, PvpBotMod.TURN_SPEED.value);
-      if (PvpBotMod.FLICK_TURNS.on()) {
-         step *= Math.max(0.5, Math.min(1.8, Math.abs(diff) / 70.0));
-      }
-
-      double newYaw = bot.getYaw() + Math.max(-step, Math.min(step, diff));
-      double r = Math.toRadians(newYaw);
-      double px = bot.getX() - Math.sin(r) * 5.0;
-      double pz = bot.getZ() + Math.cos(r) * 5.0;
-      double py = bot.getEyeY() + (target.getEyeY() - bot.getEyeY()) * Math.min(1.0, 5.0 / hl);
-      return "player " + name + " look at " + fmt(px) + " " + fmt(py) + " " + fmt(pz);
-   }
-
    /** measures the target's real speed from its position (server-side player velocity is unreliable), smoothed over a few ticks. */
    static void updateTargetVel(PvpBotMod.Fight f, ServerPlayerEntity target) {
       int now = PvpBotMod.globalTick;
@@ -5891,36 +5876,10 @@ final class BotSupport {
       int aimT = aimTicks(f);
       boolean leading = lead > 0.0 && aimT <= 2;
       boolean spread = PvpBotMod.AIM_SPREAD.value > 0.0 && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.AIM_SPREAD.value;
-      // caught off guard: the target was on the crosshair and suddenly strafes off it
       int nowT = PvpBotMod.globalTick;
       double sdx = target.getX() - bot.getX();
       double sdz = target.getZ() - bot.getZ();
       double shl = Math.sqrt(sdx * sdx + sdz * sdz);
-      double sdiff = shl < 0.5 ? 0.0 : wrapDegrees(Math.toDegrees(Math.atan2(-sdx, sdz)) - bot.getYaw());
-      if (PvpBotMod.SURPRISE_CHANCE.value > 0.0 && shl >= 1.0 && nowT >= f.surpriseUntil && nowT >= f.surpriseCool
-         && Math.abs(f.lastAimDiff) < 6.0 && Math.abs(sdiff) >= 14.0) {
-         f.surpriseCool = nowT + 50;
-         if (ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.SURPRISE_CHANCE.value) {
-            int mn = PvpBotMod.SURPRISE_MIN.asInt();
-            int mx = Math.max(mn, PvpBotMod.SURPRISE_MAX.asInt());
-            f.surpriseUntil = nowT + mn + ThreadLocalRandom.current().nextInt(mx - mn + 1);
-            f.surpriseCatchUntil = f.surpriseUntil + 4;
-         }
-      }
-
-      f.lastAimDiff = sdiff;
-      if (nowT < f.surpriseUntil) {
-         // did not expect it: the aim stays where it was
-         return "player " + name + " look " + String.format(Locale.ROOT, "%.1f %.1f", bot.getYaw(), bot.getPitch());
-      }
-
-      if (nowT < f.surpriseCatchUntil && Math.abs(sdiff) > 3.0) {
-         // then it turns back in a few quick steps instead of locking on at once
-         double ny = bot.getYaw() + Math.max(-22.0, Math.min(22.0, sdiff));
-         double sdy = aimY(bot, target) - bot.getEyeY();
-         double sp = -Math.toDegrees(Math.atan2(sdy, Math.max(0.1, shl)));
-         return "player " + name + " look " + String.format(Locale.ROOT, "%.1f %.1f", ny, sp);
-      }
 
       if (shl > 2.5) {
          String corner = cornerCmd(name, bot, target);
@@ -5935,9 +5894,14 @@ final class BotSupport {
          return preciseLookCmd(name, bot, target, true);
       }
 
-      String turning = limitedTurn(name, bot, target);
-      if (turning != null) {
-         return turning;
+      // off the crosshair: turn back at once (no delay, turn limit or smoothing)
+      if (shl >= 0.4) {
+         double yawOff = wrapDegrees(Math.toDegrees(Math.atan2(-sdx, sdz)) - bot.getYaw());
+         double pitchOff = -Math.toDegrees(Math.atan2(aimY(bot, target) - bot.getEyeY(), shl)) - bot.getPitch();
+         if (Math.abs(yawOff) > 8.0 || Math.abs(pitchOff) > 12.0) {
+            f.overshotLast = false;
+            return preciseLookCmd(name, bot, target, true);
+         }
       }
 
       boolean overshootRoll = !f.overshotLast
@@ -10376,7 +10340,7 @@ final class Fighting {
 
             boolean falling = !self.isOnGround() && self.getVelocity().y < 0.0;
             boolean trapCrit = f.trapStage != 0 && f.tapCount == 0 && PvpBotMod.globalTick - f.trapJumpTick <= 15;
-            if (falling && tapRule(f, self) && !f.crit && !trapCrit && !f.forceCrit) {
+            if (falling && tapRule(f, self) && !f.crit && !trapCrit && !f.forceCrit && !f.counterCrit) {
                // the game never crits on a sprinting hit
                BotSupport.run(server, "player " + name + " sprint");
                self.setSprinting(true);
@@ -10412,6 +10376,9 @@ final class Fighting {
          // a missed swing cancels any crit chain and locks crit jumps for a moment
          f.critChainUntil = 0;
          f.approachMisses++;
+         if (f.lastBot != null && target.isAlive()) {
+            startMissBait(f, f.lastBot, target);
+         }
       }
 
       if (f.lastHit && target.isAlive() && f.lastBot != null && f.lastBot.getMainHandStack().isOf(Items.MACE)) {
@@ -10739,6 +10706,8 @@ final class Fighting {
       // running away: moving away from the bot while also facing away (knockback keeps it facing the bot)
       boolean away = now - f.runSeen == 1 && (mx * ax + mz * az) / al > 0.12 && (look.x * ax + look.z * az) / al > 0.3;
       f.runTicks = away ? f.runTicks + 1 : 0;
+      boolean slow = now - f.runSeen == 1 && Math.hypot(mx, mz) < PvpBotMod.SLOW_SPEED.value && !target.isSprinting() && !target.isBlocking();
+      f.slowTicks = slow ? f.slowTicks + 1 : 0;
       f.runX = target.getX();
       f.runZ = target.getZ();
       f.runSeen = now;
@@ -10757,7 +10726,377 @@ final class Fighting {
 
       ItemStack held = bot.getMainHandStack();
       f.forceCrit = PvpBotMod.CRIT_CHANCE.value > 0.0 && !f.bsActive && (held.isIn(ItemTags.SWORDS) || held.isIn(ItemTags.AXES))
-         && (f.punishLeft > 0 || f.targetRunning || PvpBotMod.CHASE_CRIT.on() && targetHealing(target));
+         && (f.punishLeft > 0 || f.targetRunning || PvpBotMod.CHASE_CRIT.on() && targetHealing(target) || PvpBotMod.SLOW_CRIT.on() && f.slowTicks >= 8);
+   }
+
+   /** axe gamemode: the bot carries an axe, a shield, a sword and a crossbow or bow. */
+   static boolean axeKit(ServerPlayerEntity bot) {
+      if (!PvpBotMod.AXE_MODE.on()) {
+         return false;
+      }
+
+      PlayerInventory inv = bot.getInventory();
+      boolean axe = false;
+      boolean sword = false;
+      boolean ranged = false;
+      boolean shield = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
+
+      for (int i = 0; i < 36; i++) {
+         ItemStack st = inv.getStack(i);
+         axe |= st.isIn(ItemTags.AXES);
+         sword |= st.isIn(ItemTags.SWORDS);
+         ranged |= st.isOf(Items.CROSSBOW) || st.isOf(Items.BOW);
+         shield |= st.isOf(Items.SHIELD);
+      }
+
+      return axe && sword && ranged && shield;
+   }
+
+   /** a shield on cooldown was disabled by an axe. */
+   static boolean shieldDisabled(ServerPlayerEntity p) {
+      return p.getItemCooldownManager().isCoolingDown(Items.SHIELD.getDefaultStack());
+   }
+
+   /** moves the sword and axe to the hotbar without pushing another weapon out; puts the shield in an empty off hand. */
+   static void axeKitLayout(ServerPlayerEntity bot) {
+      PlayerInventory inv = bot.getInventory();
+      if (bot.getEquippedStack(EquipmentSlot.OFFHAND).isEmpty()) {
+         int sh = BotSupport.findItemIndex(bot, Items.SHIELD);
+         if (sh >= 0) {
+            bot.equipStack(EquipmentSlot.OFFHAND, inv.getStack(sh).copy());
+            inv.setStack(sh, ItemStack.EMPTY);
+         }
+      }
+
+      for (int kind = 0; kind < 2; kind++) {
+         int found = -1;
+         boolean onBar = false;
+         for (int i = 0; i < 36; i++) {
+            if (inv.getStack(i).isIn(kind == 0 ? ItemTags.SWORDS : ItemTags.AXES)) {
+               onBar |= i < 9;
+               found = i;
+            }
+         }
+
+         if (onBar || found < 0) {
+            continue;
+         }
+
+         int to = -1;
+         for (int i = 8; i >= 0; i--) {
+            ItemStack st = inv.getStack(i);
+            if (st.isEmpty()) {
+               to = i;
+               break;
+            }
+
+            if (to < 0 && !st.isIn(ItemTags.SWORDS) && !st.isIn(ItemTags.AXES) && !st.isOf(Items.CROSSBOW) && !st.isOf(Items.BOW)) {
+               to = i;
+            }
+         }
+
+         if (to >= 0) {
+            ItemStack moving = inv.getStack(found);
+            inv.setStack(found, inv.getStack(to));
+            inv.setStack(to, moving);
+         }
+      }
+   }
+
+   /** a loaded crossbow or a drawn bow pointed at the bot from range. */
+   static boolean shotComing(ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      ItemStack held = target.getMainHandStack();
+      boolean armed = crossbowCharged(held) || target.isUsingItem() && target.getActiveItem().isOf(Items.BOW);
+      if (!armed || dist < 4.0 || dist > 30.0 || !bot.canSee(target)) {
+         return false;
+      }
+
+      Vec3d to = bot.getEyePos().subtract(target.getEyePos()).normalize();
+      return target.getRotationVec(1.0F).dotProduct(to) > 0.97;
+   }
+
+   /** takes the axe out or puts it away, raises and lowers the shield. */
+   static void axeKitThink(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      if (now % 10 == 0) {
+         axeKitLayout(bot);
+      }
+
+      boolean ownDown = shieldDisabled(bot);
+      boolean targetDown = shieldDisabled(target);
+      if (ownDown != f.ownShieldWasDown) {
+         f.ownShieldWasDown = ownDown;
+         flog(f, ownDown ? "axe mode: my shield is disabled, no blocking and more room" : "axe mode: my shield works again");
+      }
+
+      if (targetDown != f.targetShieldWasDown) {
+         f.targetShieldWasDown = targetDown;
+         flog(f, targetDown ? "axe mode: target shield disabled, going to the sword" : "axe mode: target shield is back");
+      }
+
+      f.openerPending = false;
+      double reach = BotSupport.reachDistance(bot, target);
+      float charge = bot.getAttackCooldownProgress(0.5F);
+
+      // ---- weapon
+      if (!f.axeMode) {
+         boolean breakNow = target.isBlocking() && reach <= BotSupport.meleeReach() + 1.0;
+         boolean firstApproach = now - f.chainTick > 100 && dist >= 3.0;
+         if (!targetDown && !f.crit && (breakNow || now - f.axeUsedTick > 20 && (firstApproach || dist >= PvpBotMod.AXE_DIST.value))) {
+            f.axeMode = true;
+            f.axeSince = now;
+            f.axeBase = f.hitsStreak;
+            f.axeNear = 0;
+            f.weaponSlot = -1;
+         }
+      } else {
+         if (reach <= BotSupport.meleeReach() && charge < 0.95F && !target.isBlocking()) {
+            f.axeNear++;
+         }
+
+         // no time left to recharge it: hit twice by the target, or too long in reach without a charged axe
+         if (targetDown || !f.crit && (f.hitsStreak - f.axeBase >= 2 || f.axeNear > 25)) {
+            if (f.crit) {
+               f.crit = false;
+            }
+
+            axeAway(f);
+         }
+      }
+
+      // ---- shield
+      boolean offhand = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
+      boolean theirAxe = target.getMainHandStack().isIn(ItemTags.AXES) && reach <= BotSupport.meleeReach() + 1.0;
+      boolean shot = shotComing(bot, target, dist);
+      boolean swingComing = !theirAxe && dist <= 3.8 && target.getAttackCooldownProgress(0.5F) > 0.85F && aimOnBot(target, bot)
+         && charge < 0.6F && !shieldHeldBack(f);
+      if (f.blocking) {
+         // lower it as soon as it stops helping: disabled, an axe in front, or my own hit is ready
+         if (ownDown || f.axeShield && (theirAxe || !shot && (charge >= 0.9F && reach <= BotSupport.meleeReach() || !swingComing && now >= f.axeShieldNext - 9)
+            || now >= f.axeShieldMax)) {
+            f.blockUntil = now;
+            f.axeShield = false;
+         } else if (f.axeShield) {
+            f.blockUntil = now + 2;
+         }
+      } else {
+         f.axeShield = false;
+         if (offhand && !ownDown && !f.crit && f.hmStage == 0 && now >= f.axeShieldNext && (shot || swingComing)) {
+            // one roll per chance to block
+            f.axeShieldNext = now + 15;
+            if (chance(PvpBotMod.AXE_SHIELD.value)) {
+               BotSupport.run(server, "player " + name + " use continuous");
+               f.blocking = true;
+               f.threatHold = false;
+               f.axeShield = true;
+               f.blockUntil = now + 2;
+               f.axeShieldMax = now + (shot ? 40 : 20);
+            }
+         }
+      }
+   }
+
+   static void axeAway(PvpBotMod.Fight f) {
+      f.axeMode = false;
+      f.weaponSlot = -1;
+      f.axeUsedTick = PvpBotMod.globalTick;
+   }
+
+   /** the axe is in hand: break a raised shield at once, otherwise wait for a full charge and crit with it. */
+   static void axeKitSwing(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double reach) {
+      int now = PvpBotMod.globalTick;
+      boolean charged = bot.getAttackCooldownProgress(0.5F) >= 0.95F;
+      boolean inReach = reach <= BotSupport.meleeReach();
+      // the axe needs one tick in hand before the hit counts as an axe hit
+      if (target.isBlocking() && inReach && now - f.axeSince >= 1) {
+         f.crit = false;
+         doAttack(server, name, f, target);
+         flog(f, "axe mode: hit the raised shield, disabled=" + shieldDisabled(target));
+         axeAway(f);
+         f.reactAt = -1;
+         return;
+      }
+
+      if (f.crit) {
+         if (!bot.isOnGround() && bot.getVelocity().y < 0.0 && inReach && charged && !holdSwing(f, bot, target)) {
+            doAttack(server, name, f, target);
+            f.crit = false;
+            f.sprintHoldUntil = now + 3;
+            axeAway(f);
+         } else if (now - f.critStart > 25) {
+            f.crit = false;
+            BotSupport.run(server, "player " + name + " sprint");
+         }
+
+         return;
+      }
+
+      if (!inReach || !charged) {
+         return;
+      }
+
+      if (PvpBotMod.CRIT_CHANCE.value > 0.0 && bot.isOnGround() && !f.hopping && !f.wallArmed && !critMissLocked(f)
+         && (!BotSupport.speedNoJump(bot, f) || hasSpeed(bot) && now >= f.snapUntil)) {
+         if (f.hmStage != 0) {
+            endHitMove(server, name, f);
+         }
+
+         BotSupport.run(server, "player " + name + " unsprint");
+         BotSupport.run(server, "player " + name + " jump once");
+         f.crit = true;
+         f.critStart = now;
+         usedTapCrit(f);
+      } else if (!holdSwing(f, bot, target)) {
+         doAttack(server, name, f, target);
+         axeAway(f);
+      }
+   }
+
+   /** knocked 2 blocks away by a hit: fire the loaded crossbow right now, before anything is recharged. */
+   static boolean knockShotStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      if (!f.kbArmed || !PvpBotMod.KB_SHOT.on() || f.phase != PvpBotMod.Phase.FIGHT || !axeKit(bot)) {
+         return false;
+      }
+
+      if (now - f.kbTick > 14) {
+         f.kbArmed = false;
+         return false;
+      }
+
+      if (Math.hypot(bot.getX() - f.kbFromX, bot.getZ() - f.kbFromZ) < 2.0 || BotSupport.inCobweb(bot) || !bot.canSee(target) || dist > 30.0
+         || target.isBlocking()) {
+         return false;
+      }
+
+      int cx = findChargedCrossbow(bot);
+      if (cx < 0) {
+         return false;
+      }
+
+      int slot = BotSupport.toHotbar(bot, cx, BotSupport.findWeaponSlot(bot));
+      if (slot < 0) {
+         return false;
+      }
+
+      f.kbArmed = false;
+      BotSupport.run(server, "player " + name + " use");
+      BotSupport.run(server, "player " + name + " stop");
+      BotSupport.run(server, "player " + name + " unsprint");
+      clearFightFlags(f);
+      f.blocking = false;
+      f.axeShield = false;
+      f.crit = false;
+      f.hmStage = 0;
+      f.axeMode = false;
+      BotSupport.run(server, "player " + name + " hotbar " + (slot + 1));
+      f.weaponSlot = -1;
+      f.phase = PvpBotMod.Phase.RANGED;
+      f.rangedKind = 1;
+      f.lastShot = true;
+      f.rangedStage = 2;
+      f.rangedStart = now;
+      flog(f, "axe mode: knocked back, firing the loaded crossbow");
+      return true;
+   }
+
+   /** may the bot jump for a forced or punish crit? Speed does not stop these; snap strafe does. */
+   static boolean critJumpOk(PvpBotMod.Fight f, ServerPlayerEntity bot) {
+      return !BotSupport.speedNoJump(bot, f) || hasSpeed(bot) && PvpBotMod.globalTick >= f.snapUntil;
+   }
+
+   /** a swing just missed: if the target's hit is about to come, wait for it and answer with a crit. */
+   static void startMissBait(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      int now = PvpBotMod.globalTick;
+      ItemStack held = bot.getMainHandStack();
+      if (PvpBotMod.MISS_BAIT.on() && PvpBotMod.CRIT_CHANCE.value > 0.0 && now >= f.nextBait && now >= f.punishJumpUntil
+         && (held.isIn(ItemTags.SWORDS) || held.isIn(ItemTags.AXES)) && BotSupport.reachDistance(target, bot) <= 3.8
+         && target.getAttackCooldownProgress(0.5F) > 0.75F && aimOnBot(target, bot)) {
+         f.missBaitUntil = now + 20;
+         f.baitSwung = 0;
+         f.nextBait = now + 50;
+         flog(f, "missed and the target is about to hit: waiting for it");
+      }
+   }
+
+   /** the bot was hit: line up the crit for the way down. */
+   static void noteHitForCounter(PvpBotMod.Fight f) {
+      int now = PvpBotMod.globalTick;
+      if (now < f.missBaitUntil) {
+         f.missBaitUntil = 0;
+         f.punishJumpUntil = now + 30;
+      }
+
+      if (PvpBotMod.KNOCK_CRIT.on() && PvpBotMod.CRIT_CHANCE.value > 0.0) {
+         f.counterUntil = now + 25;
+         f.counterFrom = now;
+         f.counterAir = false;
+      }
+   }
+
+   /** runs the wait after a miss and the falling crit after a hit. True while the normal swing has to wait. */
+   static boolean counterCritStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double reach) {
+      int now = PvpBotMod.globalTick;
+      ItemStack held = bot.getMainHandStack();
+      if (f.crit || !held.isIn(ItemTags.SWORDS) && !held.isIn(ItemTags.AXES) || BotSupport.inCobweb(bot) || bot.isTouchingWater()) {
+         return false;
+      }
+
+      if (now < f.missBaitUntil) {
+         if (f.baitSwung == 0 && target.getAttackCooldownProgress(0.5F) < 0.4F) {
+            f.baitSwung = now;
+         }
+
+         if (f.baitSwung > 0 && now - f.baitSwung >= 3) {
+            // it swung and did not hit: punish now
+            f.missBaitUntil = 0;
+            f.punishJumpUntil = now + 25;
+            return false;
+         }
+
+         if (reach > BotSupport.meleeReach() + 1.2 || f.baitSwung == 0 && !aimOnBot(target, bot)) {
+            f.missBaitUntil = 0;
+            return false;
+         }
+
+         return true;
+      }
+
+      if (now >= f.counterUntil) {
+         return false;
+      }
+
+      if (bot.isOnGround()) {
+         if (f.counterAir || now - f.counterFrom > 4) {
+            // landed (or never left the ground) without the crit: back to normal fighting
+            f.counterUntil = 0;
+            return false;
+         }
+
+         return true;
+      }
+
+      f.counterAir = true;
+      f.sprintHoldUntil = Math.max(f.sprintHoldUntil, now + 2);
+      if (bot.isSprinting()) {
+         BotSupport.run(server, "player " + name + " unsprint");
+         bot.setSprinting(false);
+      }
+
+      boolean nearGround = !BotSupport.sw(bot).isSpaceEmpty(bot, bot.getBoundingBox().offset(0.0, -0.9, 0.0));
+      if (bot.getVelocity().y < 0.0 && nearGround && reach <= BotSupport.meleeReach() && bot.getAttackCooldownProgress(0.5F) >= 0.95F
+         && !holdSwing(f, bot, target)) {
+         f.counterCrit = true;
+         doAttack(server, name, f, target);
+         f.counterCrit = false;
+         f.counterUntil = 0;
+         f.punishJumpUntil = 0;
+         f.reactAt = -1;
+         f.sprintHoldUntil = now + 3;
+         flog(f, "landing crit after being hit: " + (f.lastHit ? "hit" : "miss"));
+      }
+
+      return true;
    }
 
    /** key hold times shrink with Speed so the bot covers the same ground (Speed II: about 70% of the ticks). */
@@ -10840,6 +11179,12 @@ final class Fighting {
             f.hmTap = 1;
             f.hmDistance = true;
          }
+      }
+
+      if (!pinned && axeKit(bot) && shieldDisabled(bot)) {
+         f.hmTap = 1;
+         f.hmDistance = true;
+         f.pushCrit = false;
       }
 
       f.hmDodge = !pinned && chance(PvpBotMod.DODGE_CHANCE.value);
@@ -11053,15 +11398,6 @@ final class Fighting {
          if (want > 0) {
             BotSupport.run(server, "player " + name + " move forward");
          }
-      }
-
-      if (f.targetRunning && (bot.isOnGround() || bot.getVelocity().y >= 0.0)) {
-         // sprint on the way up so a runner cannot get away; sprint is let go again while falling
-         if (!bot.isSprinting()) {
-            BotSupport.run(server, "player " + name + " sprint");
-         }
-
-         return;
       }
 
       f.sprintHoldUntil = Math.max(f.sprintHoldUntil, PvpBotMod.globalTick + 1);
@@ -11555,6 +11891,11 @@ final class Fighting {
          f.botHurtStamp = botHurtStampNow;
          f.hitsStreak++;
          f.chainHits = 0;
+         noteHitForCounter(f);
+         f.kbArmed = true;
+         f.kbTick = PvpBotMod.globalTick;
+         f.kbFromX = bot.getX();
+         f.kbFromZ = bot.getZ();
          f.landStreak = 0;
          f.landGoal = -1;
          f.confidence = Math.max(-1.0, f.confidence - 0.10);
@@ -11608,6 +11949,7 @@ final class Fighting {
       if (cartDefenseStep(server, name, f, bot, target, dist)
          || wallDefStep(server, name, f, bot, target, dist)
          || lastShotStep(server, name, f, bot, target, dist, hpNow)
+         || knockShotStep(server, name, f, bot, target, dist)
          || restockStep(server, name, f, bot, target, dist)
          || reloadStep(server, name, f, bot, target, dist)
          || openingStep(server, name, f, bot, target, dist)
@@ -11759,6 +12101,11 @@ final class Fighting {
                      }
                   }
 
+                  boolean axeFight = axeKit(bot);
+                  if (axeFight) {
+                     axeKitThink(server, name, f, bot, target, dist);
+                  }
+
                   if (f.openerPending) {
                      if (PvpBotMod.globalTick > f.openerExpire || BotSupport.findAxeSlot(bot) < 0) {
                         f.openerPending = false;
@@ -11769,7 +12116,9 @@ final class Fighting {
                   }
 
                   boolean targetBlocks = target.isBlocking();
-                  if (targetBlocks && !f.targetBlocking) {
+                  if (axeFight) {
+                     f.targetBlocking = targetBlocks;
+                  } else if (targetBlocks && !f.targetBlocking) {
                      f.targetBlocking = true;
                      if (PvpBotMod.STUN_CHANCE.value > 0.0
                         && BotSupport.findAxeSlot(bot) >= 0
@@ -11819,6 +12168,7 @@ final class Fighting {
                         && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.DTAP_CHANCE.value) {
                         runDTap(server, name, f);
                      } else if (PvpBotMod.POSTSWING_SHIELD_CHANCE.value > 0.0
+                        && !axeFight
                         && !f.blocking
                         && !(PvpBotMod.COMBO_NO_SHIELD.on() && (f.lastHit || comboing(f)))
                         && bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD)
@@ -12089,7 +12439,7 @@ final class Fighting {
                      boolean fallThreat = fallShieldWanted(f, bot, target) && bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD)
                         // a target the bot just knocked up is not a dive, unless it holds a mace
                         && (!shieldHeldBack(f) || hasMace(target));
-                     boolean maceThreat = (fallThreat || awareThreat) && !f.blocking;
+                     boolean maceThreat = (fallThreat || awareThreat) && !f.blocking && !shieldDisabled(bot);
                      boolean threatStill = fallThreat || awareThreat;
                      if (f.blocking && f.threatHold && !threatStill && PvpBotMod.globalTick >= f.threatHoldFrom + 3) {
                         // the mace threat is gone (landed, went away, too far): drop the shield now instead of holding it out
@@ -12115,6 +12465,8 @@ final class Fighting {
                            f.blocking = false;
                            f.threatHold = false;
                         } else if (PvpBotMod.SHIELD_CHANCE.value > 0.0
+                           && !axeKit(bot)
+                           && PvpBotMod.globalTick >= f.counterUntil && PvpBotMod.globalTick >= f.missBaitUntil
                            && !shieldHeldBack(f)
                            && !f.forceCrit
                            && !(f.pushCrit && PvpBotMod.globalTick < f.pushUntil)
@@ -12133,7 +12485,9 @@ final class Fighting {
                            return;
                         }
 
-                        if (f.axeMode && bot.getMainHandStack().isIn(ItemTags.AXES)) {
+                        if (f.axeMode && bot.getMainHandStack().isIn(ItemTags.AXES) && axeKit(bot)) {
+                           axeKitSwing(server, name, f, bot, target, reach);
+                        } else if (f.axeMode && bot.getMainHandStack().isIn(ItemTags.AXES)) {
                            if (reach <= BotSupport.meleeReach()) {
                               doAttack(server, name, f, target);
                               f.openerPending = false;
@@ -12141,6 +12495,8 @@ final class Fighting {
                               f.weaponSlot = -1;
                               f.reactAt = -1;
                            }
+                        } else if (counterCritStep(server, name, f, bot, target, reach)) {
+                           // waiting for the target's hit, or for the way down after it
                         } else if (f.crit) {
                            boolean falling = !bot.isOnGround() && bot.getVelocity().y < 0.0;
                            if (falling && reach <= BotSupport.meleeReach() && ready && !holdSwing(f, bot, target)) {
@@ -12177,6 +12533,12 @@ final class Fighting {
                               // Speed does not block a push crit; snap strafe and crystal fights still do
                               && (!BotSupport.speedNoJump(bot, f) || hasSpeed(bot) && PvpBotMod.globalTick >= f.snapUntil);
                            if (pushJump) {
+                              f.reactAt = PvpBotMod.globalTick;
+                           }
+
+                           boolean punishNow = PvpBotMod.globalTick < f.punishJumpUntil && ready && reach <= BotSupport.meleeReach();
+                           if (punishNow) {
+                              f.pushCrit = false;
                               f.reactAt = PvpBotMod.globalTick;
                            }
 
@@ -12253,7 +12615,15 @@ final class Fighting {
 
                                  if (f.forceCrit) {
                                     // double crit or spam crit: no tap count, aim check or miss lock
-                                    tryCrit = bot.isOnGround() && !f.hopping && !BotSupport.speedNoJump(bot, f);
+                                    tryCrit = bot.isOnGround() && !f.hopping && critJumpOk(f, bot);
+                                 }
+
+                                 if (punishNow) {
+                                    tryCrit = bot.isOnGround() && !f.hopping && critJumpOk(f, bot);
+                                    if (tryCrit) {
+                                       f.punishJumpUntil = 0;
+                                       usedTapCrit(f);
+                                    }
                                  }
 
                                  if (pushJump) {
@@ -12634,7 +13004,8 @@ final class Fighting {
    }
 
    static boolean reloadStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
-      if (!PvpBotMod.XCART_PRELOAD.on() || !PvpBotMod.TNT_CART.on() || f.phase != PvpBotMod.Phase.FIGHT || PvpBotMod.globalTick < f.nextReload) {
+      boolean axeReload = axeKit(bot);
+      if (!axeReload && (!PvpBotMod.XCART_PRELOAD.on() || !PvpBotMod.TNT_CART.on()) || f.phase != PvpBotMod.Phase.FIGHT || PvpBotMod.globalTick < f.nextReload) {
          return false;
       }
 
@@ -12647,14 +13018,14 @@ final class Fighting {
       }
 
       // only worth it when the rest of the X-cart kit is there
-      if (BotSupport.findItemIndex(bot, Items.RAIL) < 0 || BotSupport.findItemIndex(bot, Items.TNT_MINECART) < 0 || BotSupport.findItemIndex(bot, Items.FLINT_AND_STEEL) < 0) {
+      if (!axeReload && (BotSupport.findItemIndex(bot, Items.RAIL) < 0 || BotSupport.findItemIndex(bot, Items.TNT_MINECART) < 0 || BotSupport.findItemIndex(bot, Items.FLINT_AND_STEEL) < 0)) {
          return false;
       }
 
       boolean eating = target.isUsingItem() && target.getActiveItem().get(DataComponentTypes.FOOD) != null;
       boolean webbed = BotSupport.inCobweb(target);
       boolean afterShot = PvpBotMod.globalTick < f.reloadAfterShot && dist >= 5.0;
-      if (!(dist >= 10.0 || eating || webbed || afterShot)) {
+      if (!(dist >= (axeReload ? 7.0 : 10.0) || eating || webbed || afterShot)) {
          return false;
       }
 
@@ -20992,7 +21363,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
