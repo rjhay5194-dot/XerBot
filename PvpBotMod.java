@@ -10868,11 +10868,11 @@ final class Fighting {
       boolean offhand = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
       boolean theirAxe = target.getMainHandStack().isIn(ItemTags.AXES) && reach <= BotSupport.meleeReach() + 1.0;
       boolean shot = shotComing(bot, target, dist);
-      boolean swingComing = !theirAxe && dist <= 3.8 && target.getAttackCooldownProgress(0.5F) > 0.85F && aimOnBot(target, bot)
+      boolean swingComing = !targetDown && !theirAxe && dist <= 3.8 && target.getAttackCooldownProgress(0.5F) > 0.85F && aimOnBot(target, bot)
          && charge < 0.6F && !shieldHeldBack(f);
       if (f.blocking) {
          // lower it as soon as it stops helping: disabled, an axe in front, or my own hit is ready
-         if (ownDown || f.axeShield && (theirAxe || !shot && (charge >= 0.9F && reach <= BotSupport.meleeReach() || !swingComing && now >= f.axeShieldNext - 9)
+         if (ownDown || f.axeShield && (theirAxe || targetDown && !shot || !shot && (charge >= 0.9F && reach <= BotSupport.meleeReach() || !swingComing && now >= f.axeShieldNext - 9)
             || now >= f.axeShieldMax)) {
             f.blockUntil = now;
             f.axeShield = false;
@@ -10935,8 +10935,9 @@ final class Fighting {
          return;
       }
 
-      if (PvpBotMod.CRIT_CHANCE.value > 0.0 && bot.isOnGround() && !f.hopping && !f.wallArmed && !critMissLocked(f)
-         && (!BotSupport.speedNoJump(bot, f) || hasSpeed(bot) && now >= f.snapUntil)) {
+      // axe mode always goes for a crit: jump (Speed, tap rule and crit chance do not stop it), hit on the way down
+      boolean stuck = BotSupport.inCobweb(bot) || bot.isTouchingWater() || bot.isClimbing();
+      if (bot.isOnGround() && !stuck) {
          if (f.hmStage != 0) {
             endHitMove(server, name, f);
          }
@@ -10946,6 +10947,14 @@ final class Fighting {
          f.crit = true;
          f.critStart = now;
          usedTapCrit(f);
+      } else if (!bot.isOnGround() && !stuck) {
+         if (bot.getVelocity().y < 0.0 && bot.fallDistance > 0.0) {
+            f.crit = true;
+            doAttack(server, name, f, target);
+            f.crit = false;
+            axeAway(f);
+         }
+         // rising: wait for the way down
       } else if (!holdSwing(f, bot, target)) {
          doAttack(server, name, f, target);
          axeAway(f);
