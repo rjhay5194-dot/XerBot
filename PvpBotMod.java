@@ -2721,7 +2721,7 @@ public class PvpBotMod implements ModInitializer {
       boolean blocking;
       int blockUntil;
    int guardUntil, guardNext, guardStart;
-   boolean guardDisWas;
+   boolean guardDisWas, guardJump;
       int botHurtStamp = Integer.MIN_VALUE;
       int placeStage;
       int placeStart;
@@ -6163,7 +6163,7 @@ final class BotSupport {
             // a short pause after a throw, so a splash that missed does not empty the inventory
             int thrown = kind == 2 ? f.speedThrown : f.strengthThrown;
             if (missing && now - thrown >= 60 && findPotionIndex(bot, kind) >= 0
-               && (dist >= PvpBotMod.BUFF_DIST.value || now - since >= 100 && dist >= 2.5)) {
+               && (dist >= PvpBotMod.BUFF_DIST.value || now - since >= 100 && dist >= 2.5 || Fighting.axeKit(bot) && now - since >= 10)) {
                return kind;
             }
          }
@@ -10641,6 +10641,21 @@ final class Fighting {
 
    /** shield kit, close to the target: keep the shield up while a crit is possible, and bait an axe into breaking it. */
    static boolean shieldGuardStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double reach) {
+      boolean hold = shieldGuardCore(server, name, f, bot, target, dist, reach);
+      if (hold && !f.guardJump && !bot.isTouchingWater() && !BotSupport.inCobweb(bot)) {
+         // space is held with the shield: when an axe breaks the shield the bot is already in the air for the crit
+         BotSupport.run(server, "player " + name + " jump continuous");
+         f.guardJump = true;
+         f.hopping = false;
+      } else if (!hold && f.guardJump) {
+         BotSupport.run(server, "player " + name + " jump");
+         f.guardJump = false;
+      }
+
+      return hold;
+   }
+
+   static boolean shieldGuardCore(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double reach) {
       int now = PvpBotMod.globalTick;
       boolean dis = shieldDisabled(bot);
       boolean holdsAxe = target.getMainHandStack().isIn(ItemTags.AXES);
@@ -10655,6 +10670,18 @@ final class Fighting {
          }
 
          f.punishJumpUntil = now + 30;
+         if (f.guardJump) {
+            BotSupport.run(server, "player " + name + " jump");
+            f.guardJump = false;
+         }
+
+         if (!bot.isOnGround()) {
+            // already in the air (space was held): crit on the way down
+            f.counterUntil = now + 25;
+            f.counterFrom = now;
+            f.counterAir = true;
+         }
+
          flog(f, "shield guard: my shield was disabled, punishing with a crit");
       }
 
@@ -10663,7 +10690,7 @@ final class Fighting {
          return false;
       }
 
-      if (shieldHeldBack(f) || f.crit || f.forceCrit || now < f.counterUntil || now < f.missBaitUntil || now < f.punishJumpUntil
+      if (f.crit || f.forceCrit || targetHealing(target) || now < f.counterUntil || now < f.missBaitUntil || now < f.punishJumpUntil
          || f.critChainUntil > now || dist > PvpBotMod.GUARD_RANGE.value || BotSupport.inCobweb(bot)) {
          return false;
       }
@@ -10795,8 +10822,49 @@ final class Fighting {
       }
 
       ItemStack held = bot.getMainHandStack();
+      if (PvpBotMod.CHASE_CRIT.on() && targetHealing(target) && PvpBotMod.CRIT_CHANCE.value > 0.0
+         && (bot.getMainHandStack().isIn(ItemTags.SWORDS) || bot.getMainHandStack().isIn(ItemTags.AXES))) {
+         // a healing target: crit it at once, no reaction delay
+         f.punishJumpUntil = Math.max(f.punishJumpUntil, now + 4);
+      }
+
       f.forceCrit = PvpBotMod.CRIT_CHANCE.value > 0.0 && !f.bsActive && (held.isIn(ItemTags.SWORDS) || held.isIn(ItemTags.AXES))
          && (f.punishLeft > 0 || f.targetRunning || PvpBotMod.CHASE_CRIT.on() && targetHealing(target) || PvpBotMod.SLOW_CRIT.on() && f.slowTicks >= 8);
+   }
+
+   /** 1 = shield + cobwebs + other materials (mostly crits), -1 = plain sword (more combos), 0 = anything else. */
+   static int critStyle(ServerPlayerEntity bot) {
+      PlayerInventory inv = bot.getInventory();
+      boolean shield = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
+      int webs = 0;
+      int extras = 0;
+      for (int i = 0; i < 36; i++) {
+         ItemStack st = inv.getStack(i);
+         if (st.isEmpty()) {
+            continue;
+         }
+
+         if (st.isOf(Items.SHIELD)) {
+            shield = true;
+         } else if (st.isOf(Items.COBWEB)) {
+            webs += st.getCount();
+         } else if (st.isOf(Items.ENDER_PEARL) || st.isOf(Items.WATER_BUCKET) || st.isOf(Items.LAVA_BUCKET) || st.isOf(Items.WIND_CHARGE)
+            || st.getItem() instanceof net.minecraft.item.BlockItem && st.getCount() >= 8) {
+            extras++;
+         }
+      }
+
+      if (shield && webs > 0 && extras > 0) {
+         return 1;
+      }
+
+      return !shield && webs == 0 && extras == 0 ? -1 : 0;
+   }
+
+   /** crit attempts in percent: 80 with a shield, webs and materials, few with a plain sword (those fights are combos). */
+   static double critRate(ServerPlayerEntity bot) {
+      int style = critStyle(bot);
+      return style > 0 ? 80.0 : style < 0 ? Math.min(PvpBotMod.CRIT_CHANCE.value, 20.0) : PvpBotMod.CRIT_CHANCE.value;
    }
 
    /** axe gamemode: the bot carries an axe, a shield, a sword and a crossbow or bow. */
@@ -10938,7 +11006,7 @@ final class Fighting {
       boolean offhand = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
       boolean theirAxe = target.getMainHandStack().isIn(ItemTags.AXES) && reach <= BotSupport.meleeReach() + 1.0;
       boolean shot = shotComing(bot, target, dist);
-      boolean keepUp = PvpBotMod.SHIELD_ALWAYS.on() && !targetDown && !theirAxe && !shieldHeldBack(f) && !f.crit && charge < 0.9F && dist <= 5.5;
+      boolean keepUp = PvpBotMod.SHIELD_ALWAYS.on() && !targetDown && !theirAxe && !f.forceCrit && !targetHealing(target) && !f.crit && charge < 0.9F && dist <= 5.5;
       boolean swingComing = !targetDown && !theirAxe && dist <= 3.8 && target.getAttackCooldownProgress(0.5F) > 0.85F && aimOnBot(target, bot)
          && charge < 0.6F && !shieldHeldBack(f);
       if (f.blocking) {
@@ -12675,7 +12743,7 @@ final class Fighting {
                                        && !f.wallArmed
                                        && bot.isOnGround()
                                        && !f.hopping
-                                       && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.CRIT_CHANCE.value * confFactor(f);
+                                       && ThreadLocalRandom.current().nextDouble() * 100.0 < critRate(bot) * confFactor(f);
                                     boolean critVulnerable = tryCrit && vulnerable;
                                     if (critVulnerable
                                        && PvpBotMod.CRIT_CHAIN_CHANCE.value > 0.0
@@ -12708,7 +12776,7 @@ final class Fighting {
                                     tryCrit = false;
                                  }
 
-                                 if (tapRule(f, bot)) {
+                                 if (tapRule(f, bot) && critStyle(bot) <= 0) {
                                     // replaces every other crit trigger: 3 to 5 taps first, and the target looking elsewhere
                                     tryCrit = PvpBotMod.CRIT_CHANCE.value > 0.0 && tapCritDue(f, bot, target) && bot.isOnGround() && !f.hopping
                                        && !f.wallArmed && !targetPinned(bot, target) && !critMissLocked(f) && !BotSupport.speedNoJump(bot, f);
