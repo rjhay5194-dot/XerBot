@@ -401,6 +401,10 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt KB_SHOT = opt("kbshot", "knockback_crossbow_shot", 1.0, 0.0, 1.0, true, "axe gamemode: when a hit knocks the bot 2 blocks away, it fires a loaded crossbow at once");
    static final PvpBotMod.Opt SLOW_CRIT = opt("slowcrit", "slow_target_crit", 1.0, 0.0, 1.0, true, "spam crits while the target is not sprinting and moving slowly");
    static final PvpBotMod.Opt SLOW_SPEED = opt("slowspeed", "slow_target_speed", 0.12, 0.02, 0.25, false, "blocks per tick under which the target counts as slow (walking is about 0.22)");
+   static final PvpBotMod.Opt SHIELD_GUARD = opt("shieldguard", "shield_guard", 1.0, 0.0, 1.0, true, "with a shield, the bot keeps it up when close to the target while a crit is possible (target in the air), and baits an axe into breaking it");
+   static final PvpBotMod.Opt SHIELD_ALWAYS = opt("shieldalways", "shield_always", 1.0, 0.0, 1.0, true, "with a working shield the bot keeps it raised whenever its own hit is not ready, and lowers it only to swing (or after its own hit, while it combos)");
+   static final PvpBotMod.Opt GUARD_RANGE = opt("guardrange", "guard_range", 3.4, 1.0, 6.0, false, "blocks within which the shield guard works");
+   static final PvpBotMod.Opt GUARD_BAIT = opt("guardbait", "guard_bait_chance", 40.0, 0.0, 100.0, false, "percent chance, when close to a target holding an axe, to hold the shield up and wait for it to be disabled, then punish with a crit");
    static final PvpBotMod.Opt MISS_BAIT = opt("missbait", "miss_wait_and_punish", 1.0, 0.0, 1.0, true, "after a miss, if the target is about to hit, the bot holds its swing, takes the hit and punishes with a crit");
    static final PvpBotMod.Opt KNOCK_CRIT = opt("knockcrit", "knockback_landing_crit", 1.0, 0.0, 1.0, true, "after being hit, crit while falling back to the ground");
    static final PvpBotMod.Opt DOUBLE_CRIT = opt("doublecrit", "comboed_double_crit", 1.0, 0.0, 1.0, true, "when comboed (2 hits taken in a row) the bot answers with two jump crits");
@@ -1097,6 +1101,9 @@ public class PvpBotMod implements ModInitializer {
    );
    static final PvpBotMod.Opt POTION_HEARTS = opt(
       "potionhearts", "potion_heal_hearts", 6.0, 0.0, 10.0, false, "health at or below which a healing splash potion is thrown"
+   );
+   static final PvpBotMod.Opt POTION_AT = opt(
+      "potionat", "potion_heal_at_hearts", 2.0, 0.0, 10.0, false, "a healing splash potion is only thrown at or below this many hearts (difficulty presets and tiers do not change it)"
    );
    static final PvpBotMod.Opt POTION_HEARTS2 = opt(
       "potionhearts2", "potion_heal_hearts_double", 3.0, 0.0, 10.0, false, "not used any more: healing splashes repeat until at most one heart is missing"
@@ -2713,6 +2720,8 @@ public class PvpBotMod implements ModInitializer {
       boolean targetBlocking;
       boolean blocking;
       int blockUntil;
+   int guardUntil, guardNext, guardStart;
+   boolean guardDisWas;
       int botHurtStamp = Integer.MIN_VALUE;
       int placeStage;
       int placeStart;
@@ -6136,7 +6145,7 @@ final class BotSupport {
    }
 
    static int wantedPotion(ServerPlayerEntity bot, PvpBotMod.Fight f, double dist, double hp) {
-      if ((f.thrownMask & 1) == 0 && PvpBotMod.POTION_HEARTS.value > 0.0 && hp <= PvpBotMod.POTION_HEARTS.value * 2.0 && findPotionIndex(bot, 1) >= 0) {
+      if ((f.thrownMask & 1) == 0 && PvpBotMod.POTION_AT.value > 0.0 && hp <= PvpBotMod.POTION_AT.value * 2.0 && findPotionIndex(bot, 1) >= 0) {
          return 1;
       } else {
          // speed and strength: splash again as soon as one is gone or has under 2 seconds left
@@ -10630,6 +10639,67 @@ final class Fighting {
       return f.lastLanded > 0 && PvpBotMod.globalTick - f.lastLanded <= 30 && f.hitsStreak == 0;
    }
 
+   /** shield kit, close to the target: keep the shield up while a crit is possible, and bait an axe into breaking it. */
+   static boolean shieldGuardStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double reach) {
+      int now = PvpBotMod.globalTick;
+      boolean dis = shieldDisabled(bot);
+      boolean holdsAxe = target.getMainHandStack().isIn(ItemTags.AXES);
+      if (dis && !f.guardDisWas && f.guardUntil > 0 && now - f.guardUntil <= 60 && holdsAxe) {
+         // the target's axe broke the shield: its swing is spent, answer with a crit at once
+         f.guardUntil = 0;
+         if (f.blocking) {
+            BotSupport.run(server, "player " + name + " use");
+            f.blocking = false;
+            f.threatHold = false;
+            f.blockUntil = now;
+         }
+
+         f.punishJumpUntil = now + 30;
+         flog(f, "shield guard: my shield was disabled, punishing with a crit");
+      }
+
+      f.guardDisWas = dis;
+      if (!PvpBotMod.SHIELD_GUARD.on() || dis || axeKit(bot) || !bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD)) {
+         return false;
+      }
+
+      if (shieldHeldBack(f) || f.crit || f.forceCrit || now < f.counterUntil || now < f.missBaitUntil || now < f.punishJumpUntil
+         || f.critChainUntil > now || dist > PvpBotMod.GUARD_RANGE.value || BotSupport.inCobweb(bot)) {
+         return false;
+      }
+
+      // always up while the shield works and the next hit is not ready
+      if (PvpBotMod.SHIELD_ALWAYS.on() && dist <= 5.0 && (bot.getAttackCooldownProgress(0.5F) < 0.95F || reach > BotSupport.meleeReach() + 0.3)) {
+         f.guardUntil = now;
+         return true;
+      }
+
+      // a crit is possible: the target is in the air close to the bot
+      boolean airborne = !target.isOnGround() && !target.isClimbing() && !target.isTouchingWater() && target.getAttackCooldownProgress(0.5F) >= 0.7F;
+      if (airborne && aimOnBot(target, bot)) {
+         f.guardUntil = now;
+         return true;
+      }
+
+      // bait: hold the shield up (up to 45 ticks) and wait for the axe to disable it
+      if (holdsAxe && f.guardStart > 0 && now - f.guardStart < 45) {
+         f.guardUntil = now;
+         return true;
+      }
+
+      if (holdsAxe && now >= f.guardNext) {
+         f.guardNext = now + 120;
+         if (chance(PvpBotMod.GUARD_BAIT.value)) {
+            f.guardStart = now;
+            f.guardUntil = now;
+            flog(f, "shield guard: holding the shield up, waiting for the axe");
+            return true;
+         }
+      }
+
+      return false;
+   }
+
    static boolean shieldHeldBack(PvpBotMod.Fight f) {
       return PvpBotMod.COMBO_NO_SHIELD.on() && comboing(f);
    }
@@ -10868,11 +10938,12 @@ final class Fighting {
       boolean offhand = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
       boolean theirAxe = target.getMainHandStack().isIn(ItemTags.AXES) && reach <= BotSupport.meleeReach() + 1.0;
       boolean shot = shotComing(bot, target, dist);
+      boolean keepUp = PvpBotMod.SHIELD_ALWAYS.on() && !targetDown && !theirAxe && !shieldHeldBack(f) && !f.crit && charge < 0.9F && dist <= 5.5;
       boolean swingComing = !targetDown && !theirAxe && dist <= 3.8 && target.getAttackCooldownProgress(0.5F) > 0.85F && aimOnBot(target, bot)
          && charge < 0.6F && !shieldHeldBack(f);
       if (f.blocking) {
          // lower it as soon as it stops helping: disabled, an axe in front, or my own hit is ready
-         if (ownDown || f.axeShield && (theirAxe || targetDown && !shot || !shot && (charge >= 0.9F && reach <= BotSupport.meleeReach() || !swingComing && now >= f.axeShieldNext - 9)
+         if (ownDown || f.axeShield && (theirAxe || targetDown && !shot || !shot && (charge >= 0.9F && reach <= BotSupport.meleeReach() || !swingComing && !keepUp && now >= f.axeShieldNext - 9)
             || now >= f.axeShieldMax)) {
             f.blockUntil = now;
             f.axeShield = false;
@@ -10881,7 +10952,15 @@ final class Fighting {
          }
       } else {
          f.axeShield = false;
-         if (offhand && !ownDown && !f.crit && f.hmStage == 0 && now >= f.axeShieldNext && (shot || swingComing)) {
+         if (offhand && !ownDown && !f.crit && f.hmStage == 0 && keepUp && now >= f.axeShieldNext - 12) {
+            f.axeShieldNext = now + 3;
+            BotSupport.run(server, "player " + name + " use continuous");
+            f.blocking = true;
+            f.threatHold = false;
+            f.axeShield = true;
+            f.blockUntil = now + 2;
+            f.axeShieldMax = now + 40;
+         } else if (offhand && !ownDown && !f.crit && f.hmStage == 0 && now >= f.axeShieldNext && (shot || swingComing)) {
             // one roll per chance to block
             f.axeShieldNext = now + 15;
             if (chance(PvpBotMod.AXE_SHIELD.value)) {
@@ -11955,6 +12034,21 @@ final class Fighting {
 
       backStabStep(f, bot, target, dist, hpNow);
       comboStep(f, target);
+      if (axeKit(bot) && PvpBotMod.POTIONS.on() && f.phase == PvpBotMod.Phase.FIGHT && !healUnsafe(f, bot, target) && !BotSupport.inCobweb(bot)) {
+         // axe kit: heal, speed and strength splashes take priority over the shot and reload steps; nothing happens without a potion
+         boolean axeHeal = PvpBotMod.POTION_AT.value > 0.0 && hpNow <= PvpBotMod.POTION_AT.value * 2.0 && (f.thrownMask & 1) == 0
+            && PvpBotMod.globalTick - f.lastHealPotion >= 15 && PvpBotMod.globalTick >= f.potBlockedUntil && BotSupport.findPotionIndex(bot, 1) >= 0;
+         boolean axeBuff = PvpBotMod.globalTick >= f.potBlockedUntil
+            && (BotSupport.buffRanOut(bot, 2) && BotSupport.findPotionIndex(bot, 2) >= 0 || BotSupport.buffRanOut(bot, 3) && BotSupport.findPotionIndex(bot, 3) >= 0);
+         int axePot = axeHeal ? 1 : axeBuff || PvpBotMod.globalTick >= f.nextPotionTick ? BotSupport.wantedPotion(bot, f, dist, hpNow) : 0;
+         if (axePot != 0) {
+            f.axeMode = false;
+            f.weaponSlot = -1;
+            startPotionRun(server, name, f, dist, axePot, hpNow);
+            return;
+         }
+      }
+
       if (cartDefenseStep(server, name, f, bot, target, dist)
          || wallDefStep(server, name, f, bot, target, dist)
          || lastShotStep(server, name, f, bot, target, dist, hpNow)
@@ -11983,7 +12077,7 @@ final class Fighting {
          return;
       }
 
-      boolean guaranteeHeal = PvpBotMod.POTIONS.on() && PvpBotMod.POTION_HEARTS.value > 0.0 && hpNow <= PvpBotMod.POTION_HEARTS.value * 2.0
+      boolean guaranteeHeal = PvpBotMod.POTIONS.on() && PvpBotMod.POTION_AT.value > 0.0 && hpNow <= PvpBotMod.POTION_AT.value * 2.0
          && (f.thrownMask & 1) == 0 && PvpBotMod.globalTick - f.lastHealPotion >= 15 && PvpBotMod.globalTick >= f.potBlockedUntil && BotSupport.findPotionIndex(bot, 1) >= 0;
       // a speed or strength potion that ran out does not wait for the potion delay
       boolean buffDue = PvpBotMod.globalTick >= f.potBlockedUntil
@@ -12448,8 +12542,9 @@ final class Fighting {
                      boolean fallThreat = fallShieldWanted(f, bot, target) && bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD)
                         // a target the bot just knocked up is not a dive, unless it holds a mace
                         && (!shieldHeldBack(f) || hasMace(target));
-                     boolean maceThreat = (fallThreat || awareThreat) && !f.blocking && !shieldDisabled(bot);
-                     boolean threatStill = fallThreat || awareThreat;
+                     boolean guardThreat = shieldGuardStep(server, name, f, bot, target, dist, reach);
+                     boolean maceThreat = (fallThreat || awareThreat || guardThreat) && !f.blocking && !shieldDisabled(bot);
+                     boolean threatStill = fallThreat || awareThreat || guardThreat;
                      if (f.blocking && f.threatHold && !threatStill && PvpBotMod.globalTick >= f.threatHoldFrom + 3) {
                         // the mace threat is gone (landed, went away, too far): drop the shield now instead of holding it out
                         f.blockUntil = PvpBotMod.globalTick;
@@ -21372,7 +21467,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
