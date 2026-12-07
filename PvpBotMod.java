@@ -392,9 +392,9 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt HIT_WAIT = opt("hitwait", "hit_wait_max_ticks", 8.0, 0.0, 20.0, false, "most ticks a ready swing is held until it can really land (0 = off)");
    static final PvpBotMod.Opt BUFF_DIST = opt("buffdist", "buff_potion_distance", 4.0, 0.0, 8.0, false, "preferred distance to the target for splashing speed or strength (after 5 seconds without it, 2.5 is enough)");
    static final PvpBotMod.Opt SIDE_TICKS = opt("sideticks", "combo_side_ticks", 4.0, 1.0, 8.0, false, "ticks each A or D press of a combo strafe is held (shorter with Speed)");
-   static final PvpBotMod.Opt REPOSITION = opt("reposition", "combo_reposition", 1.0, 0.0, 1.0, true, "on every 4th hit in a row the bot holds S with A or D");
-   static final PvpBotMod.Opt REPOSITION_MIN = opt("repositionmin", "combo_reposition_min", 2.0, 1.0, 10.0, false, "fewest ticks of a reposition (before the Speed adjustment)");
-   static final PvpBotMod.Opt REPOSITION_MAX = opt("repositionmax", "combo_reposition_max", 5.0, 1.0, 10.0, false, "most ticks of a reposition (before the Speed adjustment)");
+   static final PvpBotMod.Opt REPOSITION = opt("reposition", "combo_reposition", 1.0, 0.0, 1.0, true, "on every 4th hit in a row (without being hit back) the bot strafes left or right for a few ticks");
+   static final PvpBotMod.Opt REPOSITION_MIN = opt("repositionmin", "combo_reposition_min_v2", 4.0, 1.0, 10.0, false, "fewest ticks of a reposition (before the Speed adjustment)");
+   static final PvpBotMod.Opt REPOSITION_MAX = opt("repositionmax", "combo_reposition_max_v2", 4.0, 1.0, 10.0, false, "most ticks of a reposition (before the Speed adjustment)");
    static final PvpBotMod.Opt AXE_MODE = opt("axemode", "axe_mode", 1.0, 0.0, 1.0, true, "axe gamemode play for a bot with an axe, shield, sword and a crossbow or bow");
    static final PvpBotMod.Opt AXE_DIST = opt("axedist", "axe_swap_distance", 4.5, 3.0, 8.0, false, "with the target at least this far the axe has time to recharge, so the bot takes it out");
    static final PvpBotMod.Opt AXE_SHIELD = opt("axeshield", "axe_shield_chance", 80.0, 0.0, 100.0, false, "percent chance to block each good moment (axe gamemode)");
@@ -1103,7 +1103,10 @@ public class PvpBotMod implements ModInitializer {
       "potionhearts", "potion_heal_hearts", 6.0, 0.0, 10.0, false, "health at or below which a healing splash potion is thrown"
    );
    static final PvpBotMod.Opt POTION_AT = opt(
-      "potionat", "potion_heal_at_hearts", 2.0, 0.0, 10.0, false, "a healing splash potion is only thrown at or below this many hearts (difficulty presets and tiers do not change it)"
+      "potionat", "potion_heal_at_hearts_v3", 3.0, 0.0, 10.0, false, "a healing splash potion (1) is thrown at or below this many hearts once the bot is 4+ blocks from the target or was just knocked away (difficulty presets and tiers do not change it)"
+   );
+   static final PvpBotMod.Opt POTION_TWO = opt(
+      "potiontwo", "potion_heal_two_hearts", 2.0, 0.0, 10.0, false, "at or below this many hearts the bot throws 2 healing splashes in a row, at any distance (never more than 2 until it is above 6 hearts again)"
    );
    static final PvpBotMod.Opt POTION_HEARTS2 = opt(
       "potionhearts2", "potion_heal_hearts_double", 3.0, 0.0, 10.0, false, "not used any more: healing splashes repeat until at most one heart is missing"
@@ -2800,7 +2803,7 @@ public class PvpBotMod implements ModInitializer {
       boolean punishCrit;
       double lastTargetScale = 1.0;
       boolean targetHadTotem;
-      int healsRemaining;
+      int healsRemaining, healPots, potNeed, comboShieldUntil;
       int nextDurabilityCheck;
       int nextMendTick;
       int fallHoldUntil;
@@ -3220,6 +3223,9 @@ public class PvpBotMod implements ModInitializer {
          this.thrownMask = 0;
          this.potionStage = 0;
          this.healsRemaining = 0;
+         this.healPots = 0;
+         this.potNeed = 0;
+         this.comboShieldUntil = 0;
          this.cocoonStage = 0;
          this.cocoonRetries = 0;
          this.inCocoon = false;
@@ -6144,8 +6150,31 @@ final class BotSupport {
       return -1;
    }
 
+   /** healing splash rules: 2 at most; 2 hearts or less = 2 splashes at once; up to 3 hearts = 1 splash when away from the target or knocked away. */
+   static boolean healPotDue(ServerPlayerEntity bot, PvpBotMod.Fight f, double dist, double hp) {
+      if (!PvpBotMod.POTIONS.on() || findPotionIndex(bot, 1) < 0) {
+         return false;
+      }
+
+      if (hp > 12.0) {
+         f.healPots = 0;
+      }
+
+      if (f.healPots >= 2) {
+         return false;
+      }
+
+      double two = PvpBotMod.POTION_TWO.value * 2.0;
+      double one = PvpBotMod.POTION_AT.value * 2.0;
+      if (two > 0.0 && hp <= two) {
+         return true;
+      }
+
+      return one > 0.0 && hp <= one && (dist >= 4.0 || dist >= 2.5 && PvpBotMod.globalTick - f.kbTick <= 30);
+   }
+
    static int wantedPotion(ServerPlayerEntity bot, PvpBotMod.Fight f, double dist, double hp) {
-      if ((f.thrownMask & 1) == 0 && PvpBotMod.POTION_AT.value > 0.0 && hp <= PvpBotMod.POTION_AT.value * 2.0 && findPotionIndex(bot, 1) >= 0) {
+      if (healPotDue(bot, f, dist, hp)) {
          return 1;
       } else {
          // speed and strength: splash again as soon as one is gone or has under 2 seconds left
@@ -10690,7 +10719,12 @@ final class Fighting {
          return false;
       }
 
-      if (f.crit || f.forceCrit || targetHealing(target) || now < f.counterUntil || now < f.missBaitUntil || now < f.punishJumpUntil
+      if (now < f.comboShieldUntil && !f.crit) {
+         f.guardUntil = now;
+         return true;
+      }
+
+      if (f.crit || f.forceCrit || BotSupport.inCobweb(target) || f.slowTicks >= 8 || targetHealing(target) || now < f.counterUntil || now < f.missBaitUntil || now < f.punishJumpUntil
          || f.critChainUntil > now || dist > PvpBotMod.GUARD_RANGE.value || BotSupport.inCobweb(bot)) {
          return false;
       }
@@ -11006,7 +11040,8 @@ final class Fighting {
       boolean offhand = bot.getEquippedStack(EquipmentSlot.OFFHAND).isOf(Items.SHIELD);
       boolean theirAxe = target.getMainHandStack().isIn(ItemTags.AXES) && reach <= BotSupport.meleeReach() + 1.0;
       boolean shot = shotComing(bot, target, dist);
-      boolean keepUp = PvpBotMod.SHIELD_ALWAYS.on() && !targetDown && !theirAxe && !f.forceCrit && !targetHealing(target) && !f.crit && charge < 0.9F && dist <= 5.5;
+      boolean keepUp = PvpBotMod.SHIELD_ALWAYS.on() && !targetDown && !theirAxe && !f.forceCrit && !targetHealing(target) && !f.crit && charge < 0.9F && dist <= 5.5
+         || now < f.comboShieldUntil && !targetDown && !theirAxe && !f.crit;
       boolean swingComing = !targetDown && !theirAxe && dist <= 3.8 && target.getAttackCooldownProgress(0.5F) > 0.85F && aimOnBot(target, bot)
          && charge < 0.6F && !shieldHeldBack(f);
       if (f.blocking) {
@@ -11355,7 +11390,7 @@ final class Fighting {
       f.hmAEnd = 0;
       f.hmRepoTicks = 0;
       if (reposition) {
-         // 3: S together with A or D, then the S-tap carries on
+         // 3: A or D alone for 4 ticks, then the S-tap carries on
          f.hmPattern = 3;
          f.hmSide = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
          int rlo = Math.min(PvpBotMod.REPOSITION_MIN.asInt(), PvpBotMod.REPOSITION_MAX.asInt());
@@ -11373,7 +11408,7 @@ final class Fighting {
 
       f.hmKeys = 99;
       f.hmStage = 1;
-      flog(f, (f.hmTap == 3 ? "push" : f.hmDistance ? "distance s-tap" : f.hmTap == 1 ? "s-tap" : "w-tap") + (f.hmDodge ? " + dodge ready" : "") + " hit " + f.chainHits + (pinned ? " (target pinned to a wall)" : "") + (f.hmPattern == 3 ? " reposition S+side " + f.hmRepoTicks + "t" : f.hmPattern == 2 ? " W-D-S-A" : f.hmPattern == 1 ? " W-D-S" : "") + (f.hmSide < 0 ? " (mirrored)" : ""));
+      flog(f, (f.hmTap == 3 ? "push" : f.hmDistance ? "distance s-tap" : f.hmTap == 1 ? "s-tap" : "w-tap") + (f.hmDodge ? " + dodge ready" : "") + " hit " + f.chainHits + (pinned ? " (target pinned to a wall)" : "") + (f.hmPattern == 3 ? " reposition strafe " + f.hmRepoTicks + "t" : f.hmPattern == 2 ? " W-D-S-A" : f.hmPattern == 1 ? " W-D-S" : "") + (f.hmSide < 0 ? " (mirrored)" : ""));
    }
 
    /** gives the movement back to the normal fight logic: forward and sprint (never sprint during a crit). */
@@ -11447,7 +11482,7 @@ final class Fighting {
       // the side key comes first, for 2 ticks with W still held
       int lead = f.hmPattern == 3 ? f.hmRepoTicks : f.hmPattern != 0 ? speedKeys(bot, PvpBotMod.SIDE_TICKS.asInt()) : 0;
       if (!f.hmGo && elapsed < lead) {
-         axis = f.hmPattern == 3 ? -1 : 1;
+         axis = f.hmPattern == 3 ? 0 : 1;
          side = f.hmSide;
          releasing = true;
       } else if (!f.hmGo) {
@@ -12047,6 +12082,13 @@ final class Fighting {
          f.botHurtStamp = botHurtStampNow;
          f.hitsStreak++;
          f.chainHits = 0;
+         if (f.hitsStreak == 2 || f.hitsStreak == 4) {
+            // being comboed: shield up on the 2nd and 4th hit in a row, the punish crit waits for it
+            f.comboShieldUntil = PvpBotMod.globalTick + 30;
+            f.nextPunish = Math.max(f.nextPunish, PvpBotMod.globalTick + 30);
+            f.punishLeft = 0;
+         }
+
          noteHitForCounter(f);
          f.kbArmed = true;
          f.kbTick = PvpBotMod.globalTick;
@@ -12104,8 +12146,7 @@ final class Fighting {
       comboStep(f, target);
       if (axeKit(bot) && PvpBotMod.POTIONS.on() && f.phase == PvpBotMod.Phase.FIGHT && !healUnsafe(f, bot, target) && !BotSupport.inCobweb(bot)) {
          // axe kit: heal, speed and strength splashes take priority over the shot and reload steps; nothing happens without a potion
-         boolean axeHeal = PvpBotMod.POTION_AT.value > 0.0 && hpNow <= PvpBotMod.POTION_AT.value * 2.0 && (f.thrownMask & 1) == 0
-            && PvpBotMod.globalTick - f.lastHealPotion >= 15 && PvpBotMod.globalTick >= f.potBlockedUntil && BotSupport.findPotionIndex(bot, 1) >= 0;
+         boolean axeHeal = BotSupport.healPotDue(bot, f, dist, hpNow) && PvpBotMod.globalTick - f.lastHealPotion >= 8 && PvpBotMod.globalTick >= f.potBlockedUntil;
          boolean axeBuff = PvpBotMod.globalTick >= f.potBlockedUntil
             && (BotSupport.buffRanOut(bot, 2) && BotSupport.findPotionIndex(bot, 2) >= 0 || BotSupport.buffRanOut(bot, 3) && BotSupport.findPotionIndex(bot, 3) >= 0);
          int axePot = axeHeal ? 1 : axeBuff || PvpBotMod.globalTick >= f.nextPotionTick ? BotSupport.wantedPotion(bot, f, dist, hpNow) : 0;
@@ -12145,8 +12186,7 @@ final class Fighting {
          return;
       }
 
-      boolean guaranteeHeal = PvpBotMod.POTIONS.on() && PvpBotMod.POTION_AT.value > 0.0 && hpNow <= PvpBotMod.POTION_AT.value * 2.0
-         && (f.thrownMask & 1) == 0 && PvpBotMod.globalTick - f.lastHealPotion >= 15 && PvpBotMod.globalTick >= f.potBlockedUntil && BotSupport.findPotionIndex(bot, 1) >= 0;
+      boolean guaranteeHeal = BotSupport.healPotDue(bot, f, dist, hpNow) && PvpBotMod.globalTick - f.lastHealPotion >= 8 && PvpBotMod.globalTick >= f.potBlockedUntil;
       // a speed or strength potion that ran out does not wait for the potion delay
       boolean buffDue = PvpBotMod.globalTick >= f.potBlockedUntil
          && (BotSupport.buffRanOut(bot, 2) && BotSupport.findPotionIndex(bot, 2) >= 0 || BotSupport.buffRanOut(bot, 3) && BotSupport.findPotionIndex(bot, 3) >= 0);
@@ -12210,14 +12250,14 @@ final class Fighting {
                   maybeAim(server, name, f, bot, target);
                   wallWebArm(bot, target, f, dist);
                   boolean vulnerable = BotSupport.targetVulnerable(bot, target);
-                  boolean circleOn = PvpBotMod.CRIT_CIRCLE.on() && (BotSupport.inCobweb(target) || targetHealing(target));
+                  boolean circleOn = PvpBotMod.CRIT_CIRCLE.on() && (BotSupport.inCobweb(target) || targetHealing(target) || PvpBotMod.SLOW_CRIT.on() && f.slowTicks >= 8);
                   if (circleOn) {
                      vulnerable = true;
                   }
 
                   boolean archer = PvpBotMod.ARCHER_RUSH.on()
                      && (target.getMainHandStack().isOf(Items.BOW) || target.getMainHandStack().isOf(Items.CROSSBOW));
-                  if (vulnerable && !tapRule(f, bot) && PvpBotMod.FALL_CRIT.on() && !BotSupport.speedNoJump(bot, f) && !critMissLocked(f) && bot.isOnGround() && !f.hopping && !f.crit && dist <= PvpBotMod.JUMP_RANGE.value && (circleOn || !critSuppressed(f))) {
+                  if (vulnerable && !tapRule(f, bot) && PvpBotMod.FALL_CRIT.on() && !BotSupport.speedNoJump(bot, f) && !critMissLocked(f) && bot.isOnGround() && !f.hopping && !f.crit && dist <= PvpBotMod.JUMP_RANGE.value && (circleOn || !critSuppressed(f)) && (!circleOn || bot.getAttackCooldownProgress(0.5F) >= 0.55F)) {
                      BotSupport.run(server, "player " + name + " jump once");
                   }
 
@@ -12700,7 +12740,7 @@ final class Fighting {
                            boolean critPossible = (PvpBotMod.CRIT_CHANCE.value > 0.0 || sureCrit) && dist <= PvpBotMod.CRIT_RANGE.value || stapCrit && dist <= 6.0;
                            boolean forcedRange = f.forceCrit && reach <= BotSupport.meleeReach() + (f.targetRunning ? 1.0 : 0.3);
                            // push crit: jump while the sword is still recharging, so it is ready on the way down
-                           boolean pushJump = f.pushCrit && PvpBotMod.globalTick < f.pushUntil && bot.getAttackCooldownProgress(0.5F) >= 0.55F
+                           boolean pushJump = (f.pushCrit && PvpBotMod.globalTick < f.pushUntil || f.forceCrit || circleOn) && bot.getAttackCooldownProgress(0.5F) >= 0.55F
                               && reach <= BotSupport.meleeReach() + 0.3 && bot.isOnGround() && !f.hopping && !f.wallArmed && !targetPinned(bot, target)
                               // Speed does not block a push crit; snap strafe and crystal fights still do
                               && (!BotSupport.speedNoJump(bot, f) || hasSpeed(bot) && PvpBotMod.globalTick >= f.snapUntil);
@@ -14743,7 +14783,13 @@ final class Fighting {
       boolean punish = PvpBotMod.CART_PUNISH.on() && (webbed || eating || bowing || target.getItemCooldownManager().isCoolingDown(Items.ENDER_PEARL.getDefaultStack()));
       boolean pearlCart = PvpBotMod.globalTick < f.pearlCartUntil && canXEarly(xMissing);
       boolean webPush = webbed && xMissing == null;
-      double pct = pearlCart || f.rushUntil > PvpBotMod.globalTick ? 100.0 : webPush ? 75.0 : finish ? 60.0 : punish ? PvpBotMod.TNT_CART_CHANCE.value : PvpBotMod.TNT_CART_NEUTRAL.value;
+      boolean lowerHp = tgtHp < selfHp - 1.0;
+      double pct = pearlCart || f.rushUntil > PvpBotMod.globalTick ? 100.0 : webPush ? 90.0 : finish ? 60.0 : punish ? PvpBotMod.TNT_CART_CHANCE.value : PvpBotMod.TNT_CART_NEUTRAL.value;
+      if (lowerHp && xMissing == null) {
+         // the target has less health than the bot: X-carts much more often
+         pct = Math.max(pct, 55.0);
+      }
+
       if (!chance(pct) || minDist > 5.0) {
          return false;
       }
@@ -14771,7 +14817,7 @@ final class Fighting {
       }
 
       // the target is stuck in a web: crossbow X-cart only, with a longer back away before the shot
-      boolean webX = webbed && canX && chance(80.0);
+      boolean webX = (webbed || lowerHp) && canX && chance(webbed ? 95.0 : 75.0);
       if (webX) {
          style = 2;
       }
@@ -21075,7 +21121,8 @@ final class Fighting {
 
    static void potionPhase(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
       int now = PvpBotMod.globalTick;
-      double yaw = awayYaw(bot, target);
+      // healing splashes face the target (look down and throw, then straight back to the fight); buff splashes still look away
+      double yaw = f.potionKind == 1 || f.potHealing ? yawTo(bot.getX(), bot.getZ(), target.getX(), target.getZ()) : awayYaw(bot, target);
       String yawText = String.format(Locale.ROOT, "%.1f", yaw);
       if (!f.started) {
          f.started = true;
@@ -21084,6 +21131,7 @@ final class Fighting {
          double hp = bot.getHealth() + bot.getAbsorptionAmount();
          f.potHealing = BotSupport.findPotionIndex(bot, 1) >= 0 && !healedEnough(bot)
             && (f.healsRemaining > 0 || BotSupport.wantedPotion(bot, f, dist, hp) == 1);
+         f.potNeed = Math.max(1, Math.min(2 - f.healPots, hp <= PvpBotMod.POTION_TWO.value * 2.0 ? 2 : 1));
       }
 
       if (f.potionStage == 0) {
@@ -21095,7 +21143,7 @@ final class Fighting {
                return;
             }
 
-            if (BotSupport.findPotionIndex(bot, 1) < 0 || f.potThrown >= 6) {
+            if (BotSupport.findPotionIndex(bot, 1) < 0 || f.potThrown >= f.potNeed || f.healPots >= 2) {
                endPotions(server, name, f, 20, 0, "no more healing splashes");
                return;
             }
@@ -21110,8 +21158,8 @@ final class Fighting {
             }
          }
 
-         // only look away from the target; no running or jumping
-         BotSupport.run(server, "player " + name + " look " + yawText + " 45");
+         // heal: look straight down at once; buffs look away from the target
+         BotSupport.run(server, "player " + name + " look " + yawText + (f.potHealing ? " 90" : " 45"));
 
          int idx = BotSupport.findPotionIndex(bot, kind);
          int slot = idx < 0 ? -1 : BotSupport.toHotbar(bot, idx, BotSupport.findWeaponSlot(bot));
@@ -21133,6 +21181,7 @@ final class Fighting {
             f.potSessionStart = now;
             if (f.potionKind == 1) {
                f.lastHealPotion = now;
+               f.healPots++;
                if (f.healsRemaining > 0) {
                   f.healsRemaining--;
                }
@@ -21151,11 +21200,11 @@ final class Fighting {
       } else {
          // wait for the splash to land and the health to change before deciding on another one
          int el = now - f.potionStart;
-         if (el >= 3) {
+         if (!f.potHealing && el >= 3) {
             BotSupport.run(server, "player " + name + " look " + yawText + " 20");
          }
 
-         if (el >= 6) {
+         if (el >= (f.potHealing ? 2 : 6)) {
             f.potionStage = 0;
          }
       }
@@ -21535,7 +21584,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "potiontwo", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
