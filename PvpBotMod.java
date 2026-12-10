@@ -365,6 +365,34 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt SNAP_STRAFE_BACK = opt("snapstrafeback", "snap_strafe_back", 40.0, 0.0, 100.0, false, "percent chance a side switch adds a short backward step before the bot goes forward again on the next side");
    static final PvpBotMod.Opt SNAP_STRAFE_RANGE = opt("snapstraferange", "snap_strafe_range", 5.0, 2.0, 8.0, false, "the snap strafe only runs within this many blocks of the target");
    static final PvpBotMod.Opt SNAP_STRAFE_COOLDOWN = opt("snapstrafecooldown", "snap_strafe_cooldown", 80.0, 0.0, 400.0, false, "ticks between snap-strafe bursts");
+   static final PvpBotMod.Opt CC_STRAFE = opt("ccstrafe", "crit_combo_strafe", 1.0, 0.0, 1.0, true, "while the bot crit-combos its target it strafes sideways in short bursts, switching side only every few seconds");
+   static final PvpBotMod.Opt CC_STRAFE_CHANCE = opt("ccstrafechance", "crit_combo_strafe_chance", 90.0, 0.0, 100.0, false, "percent chance a crit-combo side switch really strafes");
+   static final PvpBotMod.Opt CC_STRAFE_MIN = opt("ccstrafemin", "crit_combo_strafe_min", 6.0, 1.0, 30.0, false, "shortest ticks a crit-combo strafe burst is held");
+   static final PvpBotMod.Opt CC_STRAFE_MAX = opt("ccstrafemax", "crit_combo_strafe_max", 8.0, 1.0, 30.0, false, "longest ticks a crit-combo strafe burst is held");
+   static final PvpBotMod.Opt CC_SWITCH_MIN = opt("ccswitchmin", "crit_combo_switch_min", 20.0, 2.0, 200.0, false, "fewest ticks between two crit-combo side switches");
+   static final PvpBotMod.Opt CC_SWITCH_MAX = opt("ccswitchmax", "crit_combo_switch_max", 40.0, 2.0, 200.0, false, "most ticks between two crit-combo side switches");
+   static final PvpBotMod.Opt COMBO_JR = opt("combojr", "combo_jump_reset", 1.0, 0.0, 1.0, true, "when the target hits the bot several times in a row without the bot hitting back, the bot jump-resets");
+   static final PvpBotMod.Opt COMBO_JR_MIN = opt("combojrmin", "combo_jump_reset_min", 3.0, 2.0, 10.0, false, "fewest continuous hits taken before the combo jump reset");
+   static final PvpBotMod.Opt COMBO_JR_MAX = opt("combojrmax", "combo_jump_reset_max", 4.0, 2.0, 10.0, false, "most continuous hits taken before the combo jump reset (the real number is random between min and max)");
+   static final PvpBotMod.Opt COMBO_JR_GAP = opt("combojrgap", "combo_jump_reset_gap", 30.0, 10.0, 100.0, false, "most ticks between two hits for them to count as one continuous combo");
+   static final PvpBotMod.Opt COMBO_JR_CHANCE = opt("combojrchance", "combo_jump_reset_chance", 100.0, 0.0, 100.0, false, "percent chance the combo jump reset really happens once the hit count is reached");
+   static final PvpBotMod.Opt LOGIC = choiceOpt(
+      "logic", "fight_logic", 1,
+      "fight logic: old = the original logic, human aim = the old logic with human aim (loose tracking + flick), bot style = a separate logic (upper-body aim, 2.9 block gap, hit / sprint-reset / hit while strafing one way, crits back)",
+      "old", "human aim", "bot style"
+   );
+   static final PvpBotMod.Opt BST_GAP = opt("botgap", "bot_style_gap", 2.9, 1.5, 3.0, false, "bot style: blocks of space the bot keeps from the target while it combos");
+   static final PvpBotMod.Opt BST_GAP_TOL = opt("botgaptol", "bot_style_gap_tolerance", 0.15, 0.02, 0.6, false, "bot style: how far off the gap may drift before the bot steps in or out");
+   static final PvpBotMod.Opt BST_RANGE = opt("botrange", "bot_style_range", 7.0, 3.0, 14.0, false, "bot style: inside this many blocks the bot style logic runs the fight (farther away the old chase logic runs)");
+   static final PvpBotMod.Opt BST_AIM_LOW = opt("botaimlow", "bot_style_aim_low", 1.0, 0.0, 1.8, false, "bot style: lowest point the crosshair aims at, in blocks above the target's feet (about the waist)");
+   static final PvpBotMod.Opt BST_AIM_HIGH = opt("botaimhigh", "bot_style_aim_high", 1.45, 0.0, 1.8, false, "bot style: highest point the crosshair aims at, in blocks above the target's feet (about the neck)");
+   static final PvpBotMod.Opt BST_STRAFE = opt("botstrafe", "bot_style_strafe", 1.0, 0.0, 1.0, true, "bot style: strafe in one direction for the whole combo");
+   static final PvpBotMod.Opt BST_RESET = opt("botsprintreset", "bot_style_sprint_reset", 1.0, 0.0, 1.0, true, "bot style: right after a hit the bot lets go of forward for less than a tick and presses it again, so the next hit is a sprint hit");
+   static final PvpBotMod.Opt BST_CRITBACK = opt("botcritback", "bot_style_crit_back", 100.0, 0.0, 100.0, false, "bot style: percent chance the bot crits back (jump, hit on the way down) after the target crits it");
+   static final PvpBotMod.Opt HUMAN_FLICK = opt("humanflick", "human_flick_percent", 80.0, 0.0, 100.0, false, "percent of swings that flick onto the target first (the rest swing with the tracking crosshair as it is)");
+   static final PvpBotMod.Opt HUMAN_TRACK = opt("humantrack", "human_track_radius", 7.0, 0.0, 30.0, false, "degrees the tracking crosshair may drift away from the target");
+   static final PvpBotMod.Opt HUMAN_TRACK_SPEED = opt("humantrackspeed", "human_track_speed", 22.0, 3.0, 90.0, false, "most degrees per tick the tracking crosshair can turn");
+   static final PvpBotMod.Opt HUMAN_FLICK_ERR = opt("humanflickerr", "human_flick_error", 2.5, 0.0, 10.0, false, "degrees a flick may land off the aim point (smaller when the tracking was already close)");
    static final PvpBotMod.Opt CRIT_MISS_LOCK = opt("critmisslock", "crit_miss_lock", 20.0, 0.0, 100.0, false, "ticks after a missed swing in which the bot does not start any jump or crit (0 = off)");
    static final PvpBotMod.Opt KB_HOLD = opt("kbhold", "kb_hold_forward", 1.0, 0.0, 1.0, true, "when the bot is hit and knocked it holds W (forward and sprint) and does not strafe, so the jump reset always works");
    static final PvpBotMod.Opt KB_HOLD_TICKS = opt("kbholdticks", "kb_hold_ticks", 12.0, 3.0, 30.0, false, "most ticks the bot holds forward and stops strafing after it was hit");
@@ -1392,6 +1420,14 @@ public class PvpBotMod implements ModInitializer {
       PvpBotMod.Opt o = new PvpBotMod.Opt(cmd, key, def, 0.0, choices.length - 1, false, desc, choices);
       OPTS.put(cmd, o);
       return o;
+   }
+
+   static boolean logicHuman() {
+      return LOGIC.asInt() == 1;
+   }
+
+   static boolean logicBot() {
+      return LOGIC.asInt() == 2;
    }
 
    public void onInitialize() {
@@ -3079,6 +3115,32 @@ public class PvpBotMod implements ModInitializer {
       int bsKeyS = 9;
       boolean keepRollLow;
       int jrHitTick = -1;
+      int ccDir;
+      int ccEnd;
+      int ccNext;
+      int ccSide;
+      int comboHitsTaken;
+      int comboHitLast = -10000;
+      int comboHitNeed;
+      int humFlick;
+      double humYaw;
+      double humPitch;
+      double humTYaw;
+      double humTPitch;
+      int humNext;
+      boolean bstOwn;
+      boolean bstAim;
+      boolean bstCritBack;
+      boolean bstJumped;
+      int bstCritUntil;
+      int bstJumpTick;
+      int bstFwd = 9;
+      int bstApplied = 9;
+      int bstDir;
+      int bstAimNext;
+      int bstFlipAt;
+      int bstLastHit = -10000;
+      double bstFrac = 0.7;
       boolean knockEat;
       int nextKnockEat;
       int nextCloseWeb;
@@ -5854,6 +5916,15 @@ final class BotSupport {
 
       double[] xz = aimXZ(bot, target);
       return "player " + name + " look at " + fmt(xz[0]) + " " + fmt(aimY(bot, target)) + " " + fmt(xz[1]);
+   }
+
+   /** a look command that points the crosshair along an exact yaw / pitch (a far point on that line). */
+   static String lookAngleCmd(String name, ServerPlayerEntity bot, double yaw, double pitch) {
+      Vec3d e = bot.getEyePos();
+      double yr = Math.toRadians(yaw);
+      double pr = Math.toRadians(pitch);
+      double cp = Math.cos(pr);
+      return "player " + name + " look at " + fmt(e.x - Math.sin(yr) * cp * 16.0) + " " + fmt(e.y - Math.sin(pr) * 16.0) + " " + fmt(e.z + Math.cos(yr) * cp * 16.0);
    }
 
    /** the target is behind a wall: park the crosshair at the corner it must come around. Null when it is visible or the pre-aim is off. */
@@ -10354,7 +10425,11 @@ final class Fighting {
       }
 
       double fastAim = f.lastBot != null ? BotSupport.aimFastFactor(f, f.lastBot, target) : 0.0;
-      if (PvpBotMod.PRECISION_LOCK.on() && fastAim <= 0.15) {
+      if (f.bstAim) {
+         // bot style: the crosshair is already on the upper body
+      } else if (PvpBotMod.logicHuman() && f.lastBot != null) {
+         humanFlick(server, name, f, f.lastBot, target);
+      } else if (PvpBotMod.PRECISION_LOCK.on() && fastAim <= 0.15) {
          if (f.lastBot != null && PvpBotMod.CLOSE_AIM.value > 0.0 && BotSupport.reachDistance(f.lastBot, target) <= PvpBotMod.CLOSE_AIM.value) {
             BotSupport.run(server, BotSupport.preciseLookCmd(name, f.lastBot, target, true));
          } else if (f.lastBot != null) {
@@ -11307,6 +11382,11 @@ final class Fighting {
          return false;
       }
 
+      if (PvpBotMod.logicHuman()) {
+         humanRoll(f);
+         return f.humFlick == 1 || BotSupport.rayReach(bot, target, BotSupport.meleeReach());
+      }
+
       // with precision lock the attack turns to the target first; otherwise the crosshair has to be on it already
       return PvpBotMod.PRECISION_LOCK.on() && BotSupport.aimFastFactor(f, bot, target) <= 0.15
          || BotSupport.rayReach(bot, target, BotSupport.meleeReach());
@@ -11958,8 +12038,343 @@ final class Fighting {
       resumeMove(server, name, f);
    }
 
+   // ---- logic 3: "bot style" (upper-body aim, fixed gap, hit / sprint-reset / hit while strafing one way, crit back)
+
+   static void bstKeys(MinecraftServer server, String name, PvpBotMod.Fight f, int fwd, int dir) {
+      if (fwd == f.bstApplied && dir == f.strafeDir && f.bstFwd == fwd) {
+         return;
+      }
+
+      f.bstFwd = fwd;
+      f.bstApplied = fwd;
+      f.strafeDir = dir;
+      f.keepMode = fwd;
+      BotSupport.run(server, "player " + name + " move");
+      if (fwd > 0) {
+         BotSupport.run(server, "player " + name + " move forward");
+      } else if (fwd < 0) {
+         BotSupport.run(server, "player " + name + " move backward");
+      }
+
+      if (dir > 0) {
+         BotSupport.run(server, "player " + name + " move left");
+      } else if (dir < 0) {
+         BotSupport.run(server, "player " + name + " move right");
+      }
+   }
+
+   /** lets go of every key and presses them again inside the same tick, then sprints: the next hit is a sprint hit and the bot never looks like it stops. */
+   static void bstSprintReset(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, int fwd, int dir) {
+      if (!PvpBotMod.BST_RESET.on()) {
+         return;
+      }
+
+      f.bstApplied = 9;
+      f.strafeDir = -9;
+      bstKeys(server, name, f, fwd < 0 ? fwd : 1, dir);
+      if (fwd >= 0) {
+         BotSupport.run(server, "player " + name + " sprint");
+         bot.setSprinting(true);
+      }
+   }
+
+   static void bstRelease(MinecraftServer server, String name, PvpBotMod.Fight f) {
+      f.bstOwn = false;
+      f.bstApplied = 9;
+      f.bstFwd = 9;
+      f.bstCritBack = false;
+      f.bstJumped = false;
+      f.strafeDir = 0;
+      f.keepMode = 0;
+      f.started = false;
+      BotSupport.run(server, "player " + name + " move");
+   }
+
+   static boolean botStyleStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      boolean usable = PvpBotMod.logicBot()
+         && dist <= PvpBotMod.BST_RANGE.value
+         && !BotSupport.inCobweb(bot)
+         && !BotSupport.inCobweb(target)
+         && !f.blocking
+         && !f.paused
+         && !f.edgeHold
+         && !bot.isTouchingWater()
+         && !bot.isClimbing();
+      if (!usable) {
+         if (f.bstOwn) {
+            bstRelease(server, name, f);
+         }
+
+         return false;
+      }
+
+      if (!f.bstOwn) {
+         f.bstOwn = true;
+         if (f.hopping) {
+            BotSupport.run(server, "player " + name + " jump");
+            f.hopping = false;
+         }
+
+         f.crit = false;
+         f.bstApplied = 9;
+         f.bstFwd = 9;
+         f.strafeDir = 0;
+         f.bstAimNext = 0;
+         f.started = true;
+         BotSupport.run(server, "player " + name + " autojump true");
+      }
+
+      if ((f.weaponSlot < 0 || now % 10 == 0) && now >= f.totemUntil) {
+         int w = BotSupport.findWeaponSlot(bot);
+         if (w >= 0 && w != f.weaponSlot) {
+            BotSupport.run(server, "player " + name + " hotbar " + (w + 1));
+            f.weaponSlot = w;
+         }
+      }
+
+      // aim: a point between the waist and the neck, re-picked every few ticks
+      if (now >= f.bstAimNext) {
+         f.bstAimNext = now + 6 + ThreadLocalRandom.current().nextInt(7);
+         double lo = Math.min(PvpBotMod.BST_AIM_LOW.value, PvpBotMod.BST_AIM_HIGH.value);
+         double hi = Math.max(PvpBotMod.BST_AIM_LOW.value, PvpBotMod.BST_AIM_HIGH.value);
+         f.bstFrac = lo + ThreadLocalRandom.current().nextDouble() * (hi - lo);
+      }
+
+      double[] axz = BotSupport.aimXZ(bot, target);
+      double ay = target.getY() + f.bstFrac * (target.getHeight() / 1.8) + NetSim.viewOffset(target).y;
+      BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(axz[0]) + " " + BotSupport.fmt(ay) + " " + BotSupport.fmt(axz[1]));
+
+      double reach = BotSupport.reachDistance(bot, target);
+      World level = BotSupport.sw(bot);
+      double tx = target.getX() - bot.getX();
+      double tz = target.getZ() - bot.getZ();
+      double tl = Math.max(0.1, Math.sqrt(tx * tx + tz * tz));
+      boolean hazardAhead = BotSupport.hazardAt(level, bot.getX() + tx / tl * 1.4, bot.getY(), bot.getZ() + tz / tl * 1.4);
+      boolean hazardBehind = BotSupport.hazardAt(level, bot.getX() - tx / tl * 1.4, bot.getY(), bot.getZ() - tz / tl * 1.4);
+
+      // keep the gap: step in when too far, step out when too close
+      double gap = PvpBotMod.BST_GAP.value;
+      double tol = PvpBotMod.BST_GAP_TOL.value;
+      int fwd = reach > gap + tol ? 1 : (reach < gap - tol ? -1 : 0);
+      if (Math.abs(target.getY() - bot.getY()) > 1.2 && reach > 1.0) {
+         fwd = 1;
+      }
+
+      if (fwd > 0 && hazardAhead || fwd < 0 && hazardBehind) {
+         fwd = 0;
+      }
+
+      // one strafe direction for the whole combo, flipped only at a wall or an edge
+      int dir = 0;
+      if (PvpBotMod.BST_STRAFE.on()) {
+         if (f.bstDir == 0) {
+            f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+         }
+
+         double yr = Math.toRadians(bot.getYaw());
+         boolean sideHazard = BotSupport.hazardAt(level, bot.getX() + Math.cos(yr) * f.bstDir * 1.3, bot.getY(), bot.getZ() + Math.sin(yr) * f.bstDir * 1.3);
+         if ((bot.horizontalCollision || sideHazard) && now >= f.bstFlipAt) {
+            f.bstDir = -f.bstDir;
+            f.bstFlipAt = now + 10;
+         }
+
+         dir = f.bstDir;
+      }
+
+      boolean critBack = f.bstCritBack && now <= f.bstCritUntil;
+      if (!critBack) {
+         f.bstCritBack = false;
+         f.bstJumped = false;
+      }
+
+      float charge = bot.getAttackCooldownProgress(0.5F);
+      boolean inReach = reach <= BotSupport.meleeReach();
+      boolean falling = !bot.isOnGround() && bot.getVelocity().y < 0.0 && bot.fallDistance > 0.0;
+
+      if (fwd > 0 && !bot.isSprinting() && !critBack) {
+         BotSupport.run(server, "player " + name + " sprint");
+      }
+
+      bstKeys(server, name, f, fwd, dir);
+
+      if (critBack) {
+         // the target crit the bot: jump so the sword is ready on the way down, hit while falling (no sprint, so it crits)
+         if (bot.isOnGround() && !f.bstJumped && charge >= 0.45F) {
+            BotSupport.run(server, "player " + name + " unsprint");
+            BotSupport.run(server, "player " + name + " jump once");
+            f.bstJumped = true;
+            f.bstJumpTick = now;
+         } else if (f.bstJumped && falling && inReach && charge >= 0.9F) {
+            f.bstAim = true;
+            f.counterCrit = true;
+            boolean hit = doAttack(server, name, f, target);
+            f.counterCrit = false;
+            f.bstAim = false;
+            f.bstCritBack = false;
+            f.bstJumped = false;
+            if (hit) {
+               f.lastLanded = now;
+               f.bstLastHit = now;
+            }
+
+            bstSprintReset(server, name, f, bot, fwd, dir);
+         } else if (f.bstJumped && bot.isOnGround() && now - f.bstJumpTick > 5) {
+            f.bstJumped = false;
+         }
+
+         return true;
+      }
+
+      if (inReach && charge >= 0.95F && !holdSwing(f, bot, target)) {
+         f.bstAim = true;
+         boolean hit = doAttack(server, name, f, target);
+         f.bstAim = false;
+         if (hit) {
+            if (now - f.bstLastHit > 60 && PvpBotMod.BST_STRAFE.on()) {
+               f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+            }
+
+            f.lastLanded = now;
+            f.bstLastHit = now;
+         }
+
+         bstSprintReset(server, name, f, bot, fwd, f.bstDir == 0 || !PvpBotMod.BST_STRAFE.on() ? 0 : f.bstDir);
+      }
+
+      return true;
+   }
+
+   /** the target hits the bot 3-4 times in a row without the bot hitting back: jump-reset at once. */
+   static void comboJumpReset(PvpBotMod.Fight f, ServerPlayerEntity bot, double dist) {
+      if (!PvpBotMod.COMBO_JR.on()) {
+         return;
+      }
+
+      int now = PvpBotMod.globalTick;
+      if (now - f.comboHitLast > PvpBotMod.COMBO_JR_GAP.asInt() || f.lastLanded > f.comboHitLast) {
+         f.comboHitsTaken = 0;
+         f.comboHitNeed = 0;
+      }
+
+      f.comboHitLast = now;
+      f.comboHitsTaken++;
+      if (f.comboHitNeed <= 0) {
+         int lo = Math.min(PvpBotMod.COMBO_JR_MIN.asInt(), PvpBotMod.COMBO_JR_MAX.asInt());
+         int hi = Math.max(PvpBotMod.COMBO_JR_MIN.asInt(), PvpBotMod.COMBO_JR_MAX.asInt());
+         f.comboHitNeed = lo + ThreadLocalRandom.current().nextInt(hi - lo + 1);
+      }
+
+      if (f.comboHitsTaken >= f.comboHitNeed) {
+         int streak = f.comboHitsTaken;
+         f.comboHitsTaken = 0;
+         f.comboHitNeed = 0;
+         if (dist <= 6.0 && bot.isOnGround() && !BotSupport.inCobweb(bot) && chance(PvpBotMod.COMBO_JR_CHANCE.value)) {
+            f.jrHitTick = now;
+            flog(f, "combo jump reset: " + streak + " hits in a row");
+         }
+      }
+   }
+
+   /** crit combo: strafe one side for 6-8 ticks, then go straight; the next side switch comes 20-40 ticks later. */
+   static void critComboStrafe(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot) {
+      int now = PvpBotMod.globalTick;
+      if (f.ccDir != 0 && (now >= f.ccEnd || bot.horizontalCollision)) {
+         f.ccDir = 0;
+         stopStrafe(server, name, f);
+      }
+
+      if (f.ccDir == 0 && f.strafeDir != 0 && now >= f.sidestepUntil) {
+         stopStrafe(server, name, f);
+      }
+
+      if (f.ccDir == 0 && now >= f.ccNext) {
+         int slo = Math.min(PvpBotMod.CC_STRAFE_MIN.asInt(), PvpBotMod.CC_STRAFE_MAX.asInt());
+         int shi = Math.max(PvpBotMod.CC_STRAFE_MIN.asInt(), PvpBotMod.CC_STRAFE_MAX.asInt());
+         int glo = Math.min(PvpBotMod.CC_SWITCH_MIN.asInt(), PvpBotMod.CC_SWITCH_MAX.asInt());
+         int ghi = Math.max(PvpBotMod.CC_SWITCH_MIN.asInt(), PvpBotMod.CC_SWITCH_MAX.asInt());
+         f.ccNext = now + glo + ThreadLocalRandom.current().nextInt(ghi - glo + 1);
+         f.ccSide = f.ccSide == 0 ? (ThreadLocalRandom.current().nextBoolean() ? 1 : -1) : -f.ccSide;
+         if (chance(PvpBotMod.CC_STRAFE_CHANCE.value)) {
+            f.ccDir = f.ccSide;
+            f.ccEnd = now + strafeHold(bot, slo + ThreadLocalRandom.current().nextInt(shi - slo + 1));
+            f.strafeDir = f.ccDir;
+            BotSupport.run(server, "player " + name + " move " + (f.ccDir > 0 ? "left" : "right"));
+            axisCmd(server, name, f);
+         }
+      }
+   }
+
+   /** human aim, tracking half: the crosshair follows the target loosely (turn-limited, drifting inside a small radius). */
+   static void humanTrack(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      int now = PvpBotMod.globalTick;
+      double rad = PvpBotMod.HUMAN_TRACK.value;
+      if (now >= f.humNext) {
+         f.humNext = now + 5 + ThreadLocalRandom.current().nextInt(6);
+         double ang = ThreadLocalRandom.current().nextDouble() * Math.PI * 2.0;
+         double r = rad * Math.sqrt(ThreadLocalRandom.current().nextDouble());
+         f.humTYaw = Math.cos(ang) * r;
+         f.humTPitch = Math.sin(ang) * r * 0.6;
+      }
+
+      f.humYaw += (f.humTYaw - f.humYaw) * 0.35;
+      f.humPitch += (f.humTPitch - f.humPitch) * 0.35;
+      double[] xz = BotSupport.aimXZ(bot, target);
+      double ay = BotSupport.aimY(bot, target);
+      Vec3d eye = bot.getEyePos();
+      double dx = xz[0] - eye.x;
+      double dy = ay - eye.y;
+      double dz = xz[1] - eye.z;
+      double yawD = Math.toDegrees(Math.atan2(-dx, dz)) + f.humYaw;
+      double pitchD = -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz))) + f.humPitch;
+      double sp = PvpBotMod.HUMAN_TRACK_SPEED.value;
+      double ny = bot.getYaw() + Math.max(-sp, Math.min(sp, BotSupport.wrapDegrees(yawD - bot.getYaw())));
+      double np = bot.getPitch() + Math.max(-sp * 0.7, Math.min(sp * 0.7, pitchD - bot.getPitch()));
+      np = Math.max(-89.0, Math.min(89.0, np));
+      BotSupport.run(server, BotSupport.lookAngleCmd(name, bot, ny, np));
+   }
+
+   /** decides once per swing whether it flicks onto the target (default 80%) or swings with the tracking crosshair as it is. */
+   static void humanRoll(PvpBotMod.Fight f) {
+      if (f.humFlick == 0) {
+         f.humFlick = chance(PvpBotMod.HUMAN_FLICK.value) ? 1 : 2;
+      }
+   }
+
+   /** human aim, flick half: snap onto the target right as the swing fires, landing a little off; closer tracking means a tighter flick. */
+   static void humanFlick(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      humanRoll(f);
+      boolean flick = f.humFlick == 1;
+      f.humFlick = 0;
+      if (!flick) {
+         return;
+      }
+
+      double[] xz = BotSupport.aimXZ(bot, target);
+      double ay = BotSupport.aimY(bot, target);
+      Vec3d eye = bot.getEyePos();
+      double dx = xz[0] - eye.x;
+      double dy = ay - eye.y;
+      double dz = xz[1] - eye.z;
+      double yawD = Math.toDegrees(Math.atan2(-dx, dz));
+      double pitchD = -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+      double yo = BotSupport.wrapDegrees(yawD - bot.getYaw());
+      double po = pitchD - bot.getPitch();
+      double off = Math.hypot(yo, po);
+      double rad = Math.max(1.0, PvpBotMod.HUMAN_TRACK.value);
+      double err = PvpBotMod.HUMAN_FLICK_ERR.value * (0.4 + 0.6 * Math.min(1.0, off / (rad * 2.0))) * (1.0 + BotSupport.aimFastFactor(f, bot, target));
+      double ey = (ThreadLocalRandom.current().nextDouble() * 2.0 - 1.0) * err;
+      double ep = (ThreadLocalRandom.current().nextDouble() * 2.0 - 1.0) * err * 0.6;
+      BotSupport.run(server, BotSupport.lookAngleCmd(name, bot, yawD + ey, Math.max(-89.0, Math.min(89.0, pitchD + ep))));
+   }
+
    static void maybeAim(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
       if (f.pathActive) {
+         return;
+      }
+
+      if (PvpBotMod.logicHuman()) {
+         humanTrack(server, name, f, bot, target);
          return;
       }
       Vec3d tv = target.getVelocity();
@@ -12003,6 +12418,13 @@ final class Fighting {
             if (PvpBotMod.JR_HIT.on() && dist <= 5.5 && bot.isOnGround() && f.jrHitTick < 0 && chance(PvpBotMod.JR_HIT_CHANCE.value)) {
                int jrLate = Math.max(0, PvpBotMod.JR_HIT_LATE.asInt());
                f.jrHitTick = PvpBotMod.globalTick + (jrLate <= 0 ? 0 : ThreadLocalRandom.current().nextInt(jrLate + 1));
+            }
+
+            comboJumpReset(f, bot, dist);
+            if (critHit && PvpBotMod.logicBot() && chance(PvpBotMod.BST_CRITBACK.value)) {
+               f.bstCritBack = true;
+               f.bstCritUntil = PvpBotMod.globalTick + 30;
+               f.bstJumped = false;
             }
          }
 
@@ -12244,6 +12666,10 @@ final class Fighting {
             } else if (!BotSupport.lavaStep(server, name, f, bot, target) && !BotSupport.webPlaceStep(server, name, f, bot, target) && !trapStep(server, name, f, bot, target, dist)) {
                if (!BotSupport.breakoutStep(server, name, f, bot, target)) {
                   if (pathStep(server, name, f, bot, target, dist)) {
+                     return;
+                  }
+
+                  if (botStyleStep(server, name, f, bot, target, dist)) {
                      return;
                   }
 
@@ -12498,7 +12924,9 @@ final class Fighting {
                         critMoveStep(server, name, f, bot, target);
                         boolean snapping = strafeOk && !kbHold && !stapping && snapStrafeStep(server, name, f, bot, target, dist);
                         boolean circling = strafeOk && !kbHold && !stapping && !snapping && (circleOn || f.comboLeft > 0) && !f.hopping && !f.edgeHold && dist <= 5.0 && !targetMaceThreat(bot, target);
-                        if (circling) {
+                        if (circling && PvpBotMod.CC_STRAFE.on()) {
+                           critComboStrafe(server, name, f, bot);
+                        } else if (circling) {
                            // crit-circle: keep one strafe direction (a circle, not a zig-zag) while staying close
                            boolean speedFlip = hasSpeed(bot) && PvpBotMod.SPEED_STRAFE.value < 100.0 && PvpBotMod.globalTick >= f.speedCircleNext;
                            if (speedFlip) {
@@ -12542,6 +12970,8 @@ final class Fighting {
 
                         if (!circling) {
                            f.circleDir = 0;
+                           f.ccDir = 0;
+                           f.ccNext = 0;
                         }
 
                         if (PvpBotMod.STUCK.on() && PvpBotMod.globalTick % 20 == 0) {
@@ -21233,7 +21663,7 @@ final class Gui {
    static final String HUB_PAGE = "Hub";
    static final String DIFF_PAGE = "Difficulty";
    private static final String[] SETTINGS_ORDER = new String[]{
-      "Combat", "Opening", "Sword Tech", "Human Mistakes", "Human", "Shield", "Eating", "Escape", "Webs", "Potions & Items",
+      "Logic", "Combat", "Opening", "Sword Tech", "Human Mistakes", "Human", "Shield", "Eating", "Escape", "Webs", "Potions & Items",
       "Restock", "Wind & Mace", "Mace Pressure", "Ranged", "Fall & Swap", "Elytra", "Pillar & Climb", "Pathfinding", "Team & FFA", "TNT Cart", "Crystal", "Replay", "Tiers", "Debug"
    };
    private static final String[] MODE_ORDER = new String[]{FFA_PAGE, TOUR_PAGE, ARENA_PAGE, TEAMS_PAGE, KITS_PAGE, TEST_PAGE};
@@ -21568,9 +21998,11 @@ final class Gui {
       cat("Wind & Mace", "windclimb", "windclimbheight", "windmacechance", "windmacehearts", "windmacecooldown", "finishmacechance", "adapthits", "adaptmacechance", "adaptmacemin", "adaptmacemax", "windjumpdelay", "windjumpchance", "macetrade", "maceoutnumbered", "maceoutnumberedcount", "maceoutnumberedboost", "healabort", "windcounter", "windcounterchance", "windcounterrange", "windcountercooldown", "macefear", "macefearrun", "macefearradius", "macefeardist");
       cat("Mace Pressure", "macefinishaggro", "macefinishhearts", "macetotem", "maceretry", "maceretrymax", "macechaingap", "macepressure", "macepressurerange", "webmace", "macekeepdist", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax", "divelead");
       cat("Opening", "opening", "openingdist", "openwait", "openwebchance", "openwebcount");
-      cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds");
+      cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback");
+      catIcon("Logic", Items.COMPARATOR);
+      cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds", "humanflick", "humantrack", "humantrackspeed", "humanflickerr");
       cat("Eating", "mirrorheal", "mirrorfightdist", "healpressure", "healpressureweb", "healpressureback");
-      cat("Sword Tech", "jrhit", "jrhitchance", "jrhitlate");
+      cat("Sword Tech", "jrhit", "jrhitchance", "jrhitlate", "combojr", "combojrmin", "combojrmax", "combojrgap", "combojrchance", "ccstrafe", "ccstrafechance", "ccstrafemin", "ccstrafemax", "ccswitchmin", "ccswitchmax");
       cat("Eating", "knockeat", "knockeatchance", "knockeatmin", "knockeatmax", "cocoonmindist");
       cat("Combat", "webhop", "webhopdist", "webhopmom", "reachcenter", "reachvary", "reachlag", "lastshot", "lastshothp", "headwebbreak", "webexpectshield", "speednojump", "speedhitsmin", "speedhitsmax");
       cat("Combat", "combostrafe", "combochance", "combohits", "firstkbchance", "hitwebpattern", "keepvarychance", "keepvarymin", "backstab", "backstabchance", "backstabmin", "backstabmax", "backstabside", "backstabcooldown", "reachtrim", "critcircle", "closeaim", "critguard", "critguardhits", "critguardmin", "critguardmax");
