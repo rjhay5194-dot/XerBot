@@ -388,6 +388,18 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt BST_AIM_HIGH = opt("botaimhigh", "bot_style_aim_high", 1.45, 0.0, 1.8, false, "bot style: highest point the crosshair aims at, in blocks above the target's feet (about the neck)");
    static final PvpBotMod.Opt BST_STRAFE = opt("botstrafe", "bot_style_strafe", 1.0, 0.0, 1.0, true, "bot style: strafe in one direction for the whole combo");
    static final PvpBotMod.Opt BST_RESET = opt("botsprintreset", "bot_style_sprint_reset", 1.0, 0.0, 1.0, true, "bot style: right after a hit the bot lets go of forward for less than a tick and presses it again, so the next hit is a sprint hit");
+   static final PvpBotMod.Opt BST_BAIT = opt("botbait", "bot_style_bait", 1.0, 0.0, 1.0, true, "bot style: when comboed and low on health the bot backs away once to bait the target into a combo, instead of jump-resetting");
+   static final PvpBotMod.Opt BST_BAIT_HEARTS = opt("botbaithearts", "bot_style_bait_hearts", 3.0, 1.0, 10.0, false, "bot style: hearts at or below which the bait can start");
+   static final PvpBotMod.Opt BST_BAIT_HITS = opt("botbaithits", "bot_style_bait_hits", 2.0, 1.0, 6.0, false, "bot style: hits in a row the bot must take before it baits");
+   static final PvpBotMod.Opt BST_BAIT_TICKS = opt("botbaitticks", "bot_style_bait_ticks", 16.0, 4.0, 60.0, false, "bot style: most ticks the bot backs away for one bait");
+   static final PvpBotMod.Opt BST_SEMI = opt("botsemi", "bot_style_semi_stap", 80.0, 0.0, 100.0, false, "bot style: percent of the bot's own combos that use the semi S-tap (W + A or D held, the target cannot hit back)");
+   static final PvpBotMod.Opt BST_SEMI_GAP = opt("botsemigap", "bot_style_semi_gap", 2.95, 1.5, 3.0, false, "bot style: blocks of space the bot keeps during the semi S-tap (just inside its own reach)");
+   static final PvpBotMod.Opt BST_SEMI_FWD = opt("botsemifwd", "bot_style_semi_forward", 70.0, 0.0, 100.0, false, "bot style: percent of the semi S-tap ticks W is held (100 = a steady diagonal, lower = a wider circle around the target)");
+   static final PvpBotMod.Opt BST_PREDICT = opt("botselfpredict", "bot_style_self_predict", 1.0, 0.0, 1.0, true, "bot style: the crosshair is corrected for the bot's own movement, so strafing and circling never cost it aim");
+   static final PvpBotMod.Opt REFILL = opt("refill", "bucket_refill", 1.0, 0.0, 1.0, true, "a bot holding an empty bucket (and no water bucket) walks to a nearby water source and picks it up, but only while its target is healing or stuck in a web");
+   static final PvpBotMod.Opt REFILL_RADIUS = opt("refillradius", "bucket_refill_radius", 8.0, 2.0, 16.0, false, "blocks around the bot searched for a water source");
+   static final PvpBotMod.Opt REFILL_ABORT = opt("refillabort", "bucket_refill_abort", 3.5, 1.0, 8.0, false, "the refill trip is dropped when the target comes this close (unless the water is within 3 blocks)");
+   static final PvpBotMod.Opt REFILL_TICKS = opt("refillticks", "bucket_refill_ticks", 120.0, 20.0, 400.0, false, "most ticks one refill trip may take");
    static final PvpBotMod.Opt BST_CRITBACK = opt("botcritback", "bot_style_crit_back", 100.0, 0.0, 100.0, false, "bot style: percent chance the bot crits back (jump, hit on the way down) after the target crits it");
    static final PvpBotMod.Opt HUMAN_FLICK = opt("humanflick", "human_flick_percent", 80.0, 0.0, 100.0, false, "percent of swings that flick onto the target first (the rest swing with the tracking crosshair as it is)");
    static final PvpBotMod.Opt HUMAN_TRACK = opt("humantrack", "human_track_radius", 7.0, 0.0, 30.0, false, "degrees the tracking crosshair may drift away from the target");
@@ -3140,6 +3152,22 @@ public class PvpBotMod implements ModInitializer {
       int bstAimNext;
       int bstFlipAt;
       int bstLastHit = -10000;
+      int refillState;
+      BlockPos refillPos;
+      int refillStart;
+      int refillNext;
+      int refillTries;
+      int refillStuck;
+      int refillJumpTick = -100;
+      int refillUseTick = -100;
+      double refillLastX = Double.NaN;
+      double refillLastZ = Double.NaN;
+      boolean bstSemi;
+      boolean bstBait;
+      boolean bstBaitUsed;
+      int bstBaitUntil;
+      int bstTaken;
+      int bstTakenLast = -10000;
       double bstFrac = 0.7;
       boolean knockEat;
       int nextKnockEat;
@@ -12038,6 +12066,181 @@ final class Fighting {
       resumeMove(server, name, f);
    }
 
+   // ---- bucket refill: an empty bucket goes to the nearest water source while the target is busy healing or stuck in a web
+
+   /** the nearest still (source) water block within the search radius that has somewhere to stand beside it. */
+   static BlockPos findRefillWater(ServerPlayerEntity bot) {
+      World level = BotSupport.sw(bot);
+      int r = PvpBotMod.REFILL_RADIUS.asInt();
+      BlockPos base = bot.getBlockPos();
+      BlockPos best = null;
+      double bestD = Double.MAX_VALUE;
+      for (int dx = -r; dx <= r; dx++) {
+         for (int dz = -r; dz <= r; dz++) {
+            for (int dy = -3; dy <= 3; dy++) {
+               BlockPos p = base.add(dx, dy, dz);
+               FluidState fl = level.getFluidState(p);
+               if (!fl.isIn(FluidTags.WATER) || !fl.isStill()) {
+                  continue;
+               }
+
+               double d = bot.getEyePos().squaredDistanceTo(Vec3d.ofCenter(p));
+               if (d >= bestD || d > (double)r * r) {
+                  continue;
+               }
+
+               // somewhere dry to stand next to it: air at feet and head, and no lava around
+               boolean stand = false;
+               for (int k = 0; k < 4 && !stand; k++) {
+                  BlockPos s = p.add(k == 0 ? 1 : k == 1 ? -1 : 0, 0, k == 2 ? 1 : k == 3 ? -1 : 0);
+                  if (level.getBlockState(s).isAir() && level.getBlockState(s.up()).isAir() && !level.getBlockState(s.down()).isAir()
+                     && !BotSupport.hazardAt(level, s.getX() + 0.5, s.getY(), s.getZ() + 0.5)) {
+                     stand = true;
+                  }
+               }
+
+               if (stand) {
+                  best = p;
+                  bestD = d;
+               }
+            }
+         }
+      }
+
+      return best;
+   }
+
+   static void refillStop(MinecraftServer server, String name, PvpBotMod.Fight f, int cooldown) {
+      f.refillState = 0;
+      f.refillPos = null;
+      f.refillNext = PvpBotMod.globalTick + cooldown;
+      f.keepMode = 0;
+      f.started = false;
+      BotSupport.run(server, "player " + name + " move");
+   }
+
+   static boolean refillStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      if (!PvpBotMod.REFILL.on()) {
+         if (f.refillState != 0) {
+            refillStop(server, name, f, 0);
+         }
+
+         return false;
+      }
+
+      boolean emptyBucket = BotSupport.findItemIndex(bot, Items.BUCKET) >= 0 && BotSupport.findItemIndex(bot, Items.WATER_BUCKET) < 0;
+      boolean free = targetHealing(target) || BotSupport.inCobweb(target);
+      World level = BotSupport.sw(bot);
+      if (f.refillState == 0) {
+         if (!emptyBucket || !free || now < f.refillNext || dist < PvpBotMod.REFILL_ABORT.value
+            || BotSupport.inCobweb(bot) || f.blocking || f.paused || bot.isTouchingWater() || f.bstBait) {
+            return false;
+         }
+
+         BlockPos w = findRefillWater(bot);
+         if (w == null) {
+            f.refillNext = now + 60;
+            return false;
+         }
+
+         f.refillState = 1;
+         f.refillPos = w;
+         f.refillStart = now;
+         f.refillTries = 0;
+         f.refillStuck = 0;
+         f.refillLastX = Double.NaN;
+         f.crit = false;
+         if (f.hopping) {
+            BotSupport.run(server, "player " + name + " jump");
+            f.hopping = false;
+         }
+
+         BotSupport.run(server, "player " + name + " move");
+         f.strafeDir = 0;
+         flog(f, "refill: empty bucket, target busy, going for water at " + w.toShortString());
+      }
+
+      Vec3d c = Vec3d.ofCenter(f.refillPos);
+      double wd = bot.getEyePos().distanceTo(c);
+      boolean closeWater = wd <= 3.0;
+      FluidState fl = level.getFluidState(f.refillPos);
+      boolean stillWater = fl.isIn(FluidTags.WATER) && fl.isStill();
+      boolean timedOut = now - f.refillStart > PvpBotMod.REFILL_TICKS.asInt();
+      if (!emptyBucket) {
+         flog(f, "refill: bucket is full again");
+         refillStop(server, name, f, 40);
+         return false;
+      }
+
+      if (!stillWater || timedOut || f.refillTries >= 3 || !closeWater && (!free || dist < PvpBotMod.REFILL_ABORT.value) || BotSupport.inCobweb(bot)) {
+         flog(f, "refill: given up (" + (!stillWater ? "water gone" : timedOut ? "too slow" : f.refillTries >= 3 ? "pickup failed" : "target no longer busy or too close") + ")");
+         refillStop(server, name, f, 100);
+         return false;
+      }
+
+      BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(c.x) + " " + BotSupport.fmt(c.y) + " " + BotSupport.fmt(c.z));
+      if (wd > 2.9) {
+         double hx = c.x - bot.getX();
+         double hz = c.z - bot.getZ();
+         double hl = Math.max(0.1, Math.sqrt(hx * hx + hz * hz));
+         if (BotSupport.hazardAt(level, bot.getX() + hx / hl * 1.3, bot.getY(), bot.getZ() + hz / hl * 1.3)) {
+            flog(f, "refill: hazard on the way, giving up");
+            refillStop(server, name, f, 100);
+            return false;
+         }
+
+         BotSupport.run(server, "player " + name + " move forward");
+         if (wd > 4.5 && !bot.isSprinting()) {
+            BotSupport.run(server, "player " + name + " sprint");
+         }
+
+         if (bot.horizontalCollision && bot.isOnGround() && now - f.refillJumpTick >= 8) {
+            BotSupport.run(server, "player " + name + " jump once");
+            f.refillJumpTick = now;
+         }
+
+         if (now % 10 == 0) {
+            if (!Double.isNaN(f.refillLastX) && Math.abs(bot.getX() - f.refillLastX) + Math.abs(bot.getZ() - f.refillLastZ) < 0.15) {
+               f.refillStuck++;
+            } else {
+               f.refillStuck = 0;
+            }
+
+            f.refillLastX = bot.getX();
+            f.refillLastZ = bot.getZ();
+            if (f.refillStuck >= 3) {
+               flog(f, "refill: stuck on the way, giving up");
+               refillStop(server, name, f, 100);
+               return false;
+            }
+         }
+
+         return true;
+      }
+
+      // in reach of the water: hold the bucket, look at the source and use it
+      BotSupport.run(server, "player " + name + " move");
+      f.keepMode = 0;
+      int idx = BotSupport.findItemIndex(bot, Items.BUCKET);
+      int slot = idx < 0 ? -1 : BotSupport.toHotbar(bot, idx, BotSupport.findWeaponSlot(bot));
+      if (slot < 0) {
+         refillStop(server, name, f, 100);
+         return false;
+      }
+
+      if (bot.getInventory().getSelectedSlot() != slot) {
+         BotSupport.run(server, "player " + name + " hotbar " + (slot + 1));
+         f.weaponSlot = -1;
+      } else if (now - f.refillUseTick >= 4) {
+         BotSupport.useOnce(server, name, f);
+         f.refillTries++;
+         f.refillUseTick = now;
+      }
+
+      return true;
+   }
+
    // ---- logic 3: "bot style" (upper-body aim, fixed gap, hit / sprint-reset / hit while strafing one way, crit back)
 
    static void bstKeys(MinecraftServer server, String name, PvpBotMod.Fight f, int fwd, int dir) {
@@ -12143,7 +12346,18 @@ final class Fighting {
 
       double[] axz = BotSupport.aimXZ(bot, target);
       double ay = target.getY() + f.bstFrac * (target.getHeight() / 1.8) + NetSim.viewOffset(target).y;
-      BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(axz[0]) + " " + BotSupport.fmt(ay) + " " + BotSupport.fmt(axz[1]));
+      double apx = axz[0];
+      double apy = ay;
+      double apz = axz[1];
+      if (PvpBotMod.BST_PREDICT.on()) {
+         // the bot knows where it will be next tick (strafing, circling, falling): aim from there, the target's movement is not predicted
+         Vec3d bv = bot.getVelocity();
+         apx -= bv.x;
+         apy -= bv.y;
+         apz -= bv.z;
+      }
+
+      BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(apx) + " " + BotSupport.fmt(apy) + " " + BotSupport.fmt(apz));
 
       double reach = BotSupport.reachDistance(bot, target);
       World level = BotSupport.sw(bot);
@@ -12165,6 +12379,30 @@ final class Fighting {
          fwd = 0;
       }
 
+      if (bot.getHealth() > PvpBotMod.BST_BAIT_HEARTS.value * 2.0 + 2.0) {
+         f.bstBaitUsed = false;
+      }
+
+      boolean baiting = f.bstBait && now < f.bstBaitUntil && reach <= 5.0;
+      if (f.bstBait && !baiting) {
+         f.bstBait = false;
+      }
+
+      boolean semi = f.bstSemi && !baiting && PvpBotMod.BST_STRAFE.on();
+      if (baiting) {
+         // walk straight back, facing the target, so it follows into the bot's hits
+         fwd = hazardBehind ? 0 : -1;
+      } else if (semi) {
+         // semi S-tap: never backward, W and one strafe key held, W released a few ticks to widen the circle
+         double sg = PvpBotMod.BST_SEMI_GAP.value;
+         boolean wantW = reach > sg + tol || now % 10 < PvpBotMod.BST_SEMI_FWD.asInt() / 10;
+         if (reach < sg - 0.3) {
+            wantW = false;
+         }
+
+         fwd = wantW && !hazardAhead ? 1 : 0;
+      }
+
       // one strafe direction for the whole combo, flipped only at a wall or an edge
       int dir = 0;
       if (PvpBotMod.BST_STRAFE.on()) {
@@ -12179,10 +12417,10 @@ final class Fighting {
             f.bstFlipAt = now + 10;
          }
 
-         dir = f.bstDir;
+         dir = baiting ? 0 : f.bstDir;
       }
 
-      boolean critBack = f.bstCritBack && now <= f.bstCritUntil;
+      boolean critBack = f.bstCritBack && now <= f.bstCritUntil && !baiting;
       if (!critBack) {
          f.bstCritBack = false;
          f.bstJumped = false;
@@ -12231,15 +12469,20 @@ final class Fighting {
          boolean hit = doAttack(server, name, f, target);
          f.bstAim = false;
          if (hit) {
-            if (now - f.bstLastHit > 60 && PvpBotMod.BST_STRAFE.on()) {
-               f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+            if (now - f.bstLastHit > 60 || f.bstTakenLast > f.bstLastHit) {
+               // a new combo: roll the semi S-tap and pick the strafe side
+               f.bstSemi = chance(PvpBotMod.BST_SEMI.value);
+               if (PvpBotMod.BST_STRAFE.on()) {
+                  f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+               }
             }
 
+            f.bstBait = false;
             f.lastLanded = now;
             f.bstLastHit = now;
          }
 
-         bstSprintReset(server, name, f, bot, fwd, f.bstDir == 0 || !PvpBotMod.BST_STRAFE.on() ? 0 : f.bstDir);
+         bstSprintReset(server, name, f, bot, baiting ? -1 : fwd, f.bstDir == 0 || !PvpBotMod.BST_STRAFE.on() || baiting ? 0 : f.bstDir);
       }
 
       return true;
@@ -12247,7 +12490,7 @@ final class Fighting {
 
    /** the target hits the bot 3-4 times in a row without the bot hitting back: jump-reset at once. */
    static void comboJumpReset(PvpBotMod.Fight f, ServerPlayerEntity bot, double dist) {
-      if (!PvpBotMod.COMBO_JR.on()) {
+      if (!PvpBotMod.COMBO_JR.on() || PvpBotMod.logicBot() && f.bstBait) {
          return;
       }
 
@@ -12421,7 +12664,28 @@ final class Fighting {
             }
 
             comboJumpReset(f, bot, dist);
-            if (critHit && PvpBotMod.logicBot() && chance(PvpBotMod.BST_CRITBACK.value)) {
+            if (PvpBotMod.logicBot()) {
+               int nowT = PvpBotMod.globalTick;
+               if (nowT - f.bstTakenLast > 40 || f.lastLanded > f.bstTakenLast) {
+                  f.bstTaken = 0;
+               }
+
+               f.bstTaken++;
+               f.bstTakenLast = nowT;
+               if (PvpBotMod.BST_BAIT.on() && !f.bstBaitUsed && !f.bstBait && f.bstTaken >= PvpBotMod.BST_BAIT_HITS.asInt()
+                  && bot.getHealth() <= PvpBotMod.BST_BAIT_HEARTS.value * 2.0 && dist <= 6.0) {
+                  // low and being comboed: back away once instead of jump-resetting
+                  f.bstBait = true;
+                  f.bstBaitUsed = true;
+                  f.bstBaitUntil = nowT + PvpBotMod.BST_BAIT_TICKS.asInt();
+                  f.jrHitTick = -1;
+                  f.bstCritBack = false;
+                  f.bstJumped = false;
+                  flog(f, "bot style: low on health and comboed, baiting the target instead of jump-resetting");
+               }
+            }
+
+            if (critHit && PvpBotMod.logicBot() && !f.bstBait && chance(PvpBotMod.BST_CRITBACK.value)) {
                f.bstCritBack = true;
                f.bstCritUntil = PvpBotMod.globalTick + 30;
                f.bstJumped = false;
@@ -12666,6 +12930,10 @@ final class Fighting {
             } else if (!BotSupport.lavaStep(server, name, f, bot, target) && !BotSupport.webPlaceStep(server, name, f, bot, target) && !trapStep(server, name, f, bot, target, dist)) {
                if (!BotSupport.breakoutStep(server, name, f, bot, target)) {
                   if (pathStep(server, name, f, bot, target, dist)) {
+                     return;
+                  }
+
+                  if (refillStep(server, name, f, bot, target, dist)) {
                      return;
                   }
 
@@ -21998,7 +22266,8 @@ final class Gui {
       cat("Wind & Mace", "windclimb", "windclimbheight", "windmacechance", "windmacehearts", "windmacecooldown", "finishmacechance", "adapthits", "adaptmacechance", "adaptmacemin", "adaptmacemax", "windjumpdelay", "windjumpchance", "macetrade", "maceoutnumbered", "maceoutnumberedcount", "maceoutnumberedboost", "healabort", "windcounter", "windcounterchance", "windcounterrange", "windcountercooldown", "macefear", "macefearrun", "macefearradius", "macefeardist");
       cat("Mace Pressure", "macefinishaggro", "macefinishhearts", "macetotem", "maceretry", "maceretrymax", "macechaingap", "macepressure", "macepressurerange", "webmace", "macekeepdist", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax", "divelead");
       cat("Opening", "opening", "openingdist", "openwait", "openwebchance", "openwebcount");
-      cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback");
+      cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback", "botbait", "botbaithearts", "botbaithits", "botbaitticks", "botsemi", "botsemigap", "botsemifwd", "botselfpredict");
+      cat("Potions & Items", "refill", "refillradius", "refillabort", "refillticks");
       catIcon("Logic", Items.COMPARATOR);
       cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds", "humanflick", "humantrack", "humantrackspeed", "humanflickerr");
       cat("Eating", "mirrorheal", "mirrorfightdist", "healpressure", "healpressureweb", "healpressureback");
