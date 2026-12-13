@@ -386,15 +386,20 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt BST_RANGE = opt("botrange", "bot_style_range", 7.0, 3.0, 14.0, false, "bot style: inside this many blocks the bot style logic runs the fight (farther away the old chase logic runs)");
    static final PvpBotMod.Opt BST_AIM_LOW = opt("botaimlow", "bot_style_aim_low", 1.0, 0.0, 1.8, false, "bot style: lowest point the crosshair aims at, in blocks above the target's feet (about the waist)");
    static final PvpBotMod.Opt BST_AIM_HIGH = opt("botaimhigh", "bot_style_aim_high", 1.45, 0.0, 1.8, false, "bot style: highest point the crosshair aims at, in blocks above the target's feet (about the neck)");
-   static final PvpBotMod.Opt BST_STRAFE = opt("botstrafe", "bot_style_strafe", 1.0, 0.0, 1.0, true, "bot style: strafe in one direction for the whole combo");
+   static final PvpBotMod.Opt BST_STRAFE = opt("botstrafe", "bot_style_strafe", 1.0, 0.0, 1.0, true, "bot style: allow the strafe combo (W + A or D held for a few seconds after hits in a row); off = always the normal S-tap combo");
    static final PvpBotMod.Opt BST_RESET = opt("botsprintreset", "bot_style_sprint_reset", 1.0, 0.0, 1.0, true, "bot style: right after a hit the bot lets go of forward for less than a tick and presses it again, so the next hit is a sprint hit");
    static final PvpBotMod.Opt BST_BAIT = opt("botbait", "bot_style_bait", 1.0, 0.0, 1.0, true, "bot style: when comboed and low on health the bot backs away once to bait the target into a combo, instead of jump-resetting");
    static final PvpBotMod.Opt BST_BAIT_HEARTS = opt("botbaithearts", "bot_style_bait_hearts", 3.0, 1.0, 10.0, false, "bot style: hearts at or below which the bait can start");
    static final PvpBotMod.Opt BST_BAIT_HITS = opt("botbaithits", "bot_style_bait_hits", 2.0, 1.0, 6.0, false, "bot style: hits in a row the bot must take before it baits");
    static final PvpBotMod.Opt BST_BAIT_TICKS = opt("botbaitticks", "bot_style_bait_ticks", 16.0, 4.0, 60.0, false, "bot style: most ticks the bot backs away for one bait");
-   static final PvpBotMod.Opt BST_SEMI = opt("botsemi", "bot_style_semi_stap", 80.0, 0.0, 100.0, false, "bot style: percent of the bot's own combos that use the semi S-tap (W + A or D held, the target cannot hit back)");
-   static final PvpBotMod.Opt BST_SEMI_GAP = opt("botsemigap", "bot_style_semi_gap", 2.95, 1.5, 3.0, false, "bot style: blocks of space the bot keeps during the semi S-tap (just inside its own reach)");
-   static final PvpBotMod.Opt BST_SEMI_FWD = opt("botsemifwd", "bot_style_semi_forward", 70.0, 0.0, 100.0, false, "bot style: percent of the semi S-tap ticks W is held (100 = a steady diagonal, lower = a wider circle around the target)");
+   static final PvpBotMod.Opt BST_SEMI = opt("botsemi", "bot_style_semi_stap", 40.0, 0.0, 100.0, false, "bot style: percent chance, rolled once the bot has landed botsemihits hits in a row without being hit, that it starts strafing one way (W + A or D held) for a few seconds");
+   static final PvpBotMod.Opt BST_SEMI_HITS = opt("botsemihits", "bot_style_semi_hits", 2.0, 1.0, 8.0, false, "bot style: hits in a row (without being hit back) before the strafe combo is rolled");
+   static final PvpBotMod.Opt BST_SEMI_MIN = opt("botsemimin", "bot_style_semi_min_seconds", 3.0, 1.0, 20.0, false, "bot style: shortest strafe combo, in seconds");
+   static final PvpBotMod.Opt BST_SEMI_MAX = opt("botsemimax", "bot_style_semi_max_seconds", 7.0, 1.0, 20.0, false, "bot style: longest strafe combo, in seconds (then it goes back to the normal S-tap combo)");
+   static final PvpBotMod.Opt BST_SEMI_RETRY_MIN = opt("botsemiretrymin", "bot_style_semi_retry_min_seconds", 8.0, 1.0, 60.0, false, "bot style: fewest seconds before the strafe combo is rolled again after a lost roll");
+   static final PvpBotMod.Opt BST_SEMI_RETRY_MAX = opt("botsemiretrymax", "bot_style_semi_retry_max_seconds", 10.0, 1.0, 60.0, false, "bot style: most seconds before the strafe combo is rolled again after a lost roll");
+   static final PvpBotMod.Opt FIGHT_LOWER = opt("fightlower", "fight_when_target_lower", 1.0, 0.0, 1.0, true, "the bot keeps fighting instead of healing while its target has less health than it, unless both are at 1 heart or less");
+   static final PvpBotMod.Opt BST_SEMI_GAP = opt("botsemigap", "bot_style_semi_gap", 3.0, 1.5, 3.0, false, "bot style: blocks of space kept during the strafe combo (never more than the real melee reach, so every hit connects)");
    static final PvpBotMod.Opt BST_PREDICT = opt("botselfpredict", "bot_style_self_predict", 1.0, 0.0, 1.0, true, "bot style: the crosshair is corrected for the bot's own movement, so strafing and circling never cost it aim");
    static final PvpBotMod.Opt REFILL = opt("refill", "bucket_refill", 1.0, 0.0, 1.0, true, "a bot holding an empty bucket (and no water bucket) walks to a nearby water source and picks it up, but only while its target is healing or stuck in a web");
    static final PvpBotMod.Opt REFILL_RADIUS = opt("refillradius", "bucket_refill_radius", 8.0, 2.0, 16.0, false, "blocks around the bot searched for a water source");
@@ -3163,6 +3168,10 @@ public class PvpBotMod implements ModInitializer {
       double refillLastX = Double.NaN;
       double refillLastZ = Double.NaN;
       boolean bstSemi;
+      int bstCombo;
+      int bstSemiStart;
+      int bstSemiUntil;
+      int bstSemiRetry;
       boolean bstBait;
       boolean bstBaitUsed;
       int bstBaitUntil;
@@ -10703,6 +10712,13 @@ final class Fighting {
       return Math.max(2, (int)Math.round(ticks * PvpBotMod.SPEED_STRAFE.value / 100.0));
    }
 
+   /** the target has less health than the bot, so the bot keeps fighting; at 1 heart each it heals instead. */
+   static boolean fightOnLower(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      double b = healthOf(bot);
+      double t = healthOf(target);
+      return t < b && !(t <= 2.0 && b <= 2.0);
+   }
+
    static double healthOf(ServerPlayerEntity p) {
       return p.getHealth() + p.getAbsorptionAmount();
    }
@@ -12368,7 +12384,9 @@ final class Fighting {
       boolean hazardBehind = BotSupport.hazardAt(level, bot.getX() - tx / tl * 1.4, bot.getY(), bot.getZ() - tz / tl * 1.4);
 
       // keep the gap: step in when too far, step out when too close
-      double gap = PvpBotMod.BST_GAP.value;
+      // never ask for a gap the sword cannot reach across
+      double cap = BotSupport.meleeReach() - 0.02;
+      double gap = Math.min(PvpBotMod.BST_GAP.value, cap);
       double tol = PvpBotMod.BST_GAP_TOL.value;
       int fwd = reach > gap + tol ? 1 : (reach < gap - tol ? -1 : 0);
       if (Math.abs(target.getY() - bot.getY()) > 1.2 && reach > 1.0) {
@@ -12388,24 +12406,28 @@ final class Fighting {
          f.bstBait = false;
       }
 
-      boolean semi = f.bstSemi && !baiting && PvpBotMod.BST_STRAFE.on();
+      if (f.bstSemi && (now >= f.bstSemiUntil || f.bstTakenLast >= f.bstSemiStart || !PvpBotMod.BST_STRAFE.on())) {
+         // the strafe combo is over (time is up or the bot got hit): back to the normal S-tap combo
+         f.bstSemi = false;
+         f.bstCombo = 0;
+      }
+
+      boolean semi = f.bstSemi && !baiting;
       if (baiting) {
          // walk straight back, facing the target, so it follows into the bot's hits
          fwd = hazardBehind ? 0 : -1;
       } else if (semi) {
-         // semi S-tap: never backward, W and one strafe key held, W released a few ticks to widen the circle
-         double sg = PvpBotMod.BST_SEMI_GAP.value;
-         boolean wantW = reach > sg + tol || now % 10 < PvpBotMod.BST_SEMI_FWD.asInt() / 10;
-         if (reach < sg - 0.3) {
-            wantW = false;
+         // strafe combo: W stays held (sprint never drops), the bot only steps back with S when it is too close
+         double sg = Math.min(PvpBotMod.BST_SEMI_GAP.value, cap);
+         fwd = reach < sg - tol ? -1 : 1;
+         if (fwd > 0 && hazardAhead || fwd < 0 && hazardBehind) {
+            fwd = 0;
          }
-
-         fwd = wantW && !hazardAhead ? 1 : 0;
       }
 
-      // one strafe direction for the whole combo, flipped only at a wall or an edge
+      // one strafe direction for the whole strafe combo, flipped only at a wall or an edge
       int dir = 0;
-      if (PvpBotMod.BST_STRAFE.on()) {
+      if (semi) {
          if (f.bstDir == 0) {
             f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
          }
@@ -12417,7 +12439,7 @@ final class Fighting {
             f.bstFlipAt = now + 10;
          }
 
-         dir = baiting ? 0 : f.bstDir;
+         dir = f.bstDir;
       }
 
       boolean critBack = f.bstCritBack && now <= f.bstCritUntil && !baiting;
@@ -12465,24 +12487,42 @@ final class Fighting {
       }
 
       if (inReach && charge >= 0.95F && !holdSwing(f, bot, target)) {
+         // always sprinting at the moment of the hit, whatever keys are held, so the hit has knockback
+         if (!bot.isSprinting()) {
+            BotSupport.run(server, "player " + name + " sprint");
+            bot.setSprinting(true);
+         }
+
          f.bstAim = true;
          boolean hit = doAttack(server, name, f, target);
          f.bstAim = false;
          if (hit) {
             if (now - f.bstLastHit > 60 || f.bstTakenLast > f.bstLastHit) {
-               // a new combo: roll the semi S-tap and pick the strafe side
-               f.bstSemi = chance(PvpBotMod.BST_SEMI.value);
-               if (PvpBotMod.BST_STRAFE.on()) {
-                  f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
-               }
+               f.bstCombo = 0;
             }
 
+            f.bstCombo++;
             f.bstBait = false;
             f.lastLanded = now;
             f.bstLastHit = now;
+            if (!f.bstSemi && PvpBotMod.BST_STRAFE.on() && f.bstCombo >= PvpBotMod.BST_SEMI_HITS.asInt() && now >= f.bstSemiRetry) {
+               if (chance(PvpBotMod.BST_SEMI.value)) {
+                  int lo = Math.min(PvpBotMod.BST_SEMI_MIN.asInt(), PvpBotMod.BST_SEMI_MAX.asInt());
+                  int hi = Math.max(PvpBotMod.BST_SEMI_MIN.asInt(), PvpBotMod.BST_SEMI_MAX.asInt());
+                  f.bstSemi = true;
+                  f.bstSemiStart = now;
+                  f.bstSemiUntil = now + lo * 20 + ThreadLocalRandom.current().nextInt((hi - lo) * 20 + 1);
+                  f.bstDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
+                  flog(f, "bot style: strafe combo for " + (f.bstSemiUntil - now) / 20.0 + " s");
+               } else {
+                  int rlo = Math.min(PvpBotMod.BST_SEMI_RETRY_MIN.asInt(), PvpBotMod.BST_SEMI_RETRY_MAX.asInt());
+                  int rhi = Math.max(PvpBotMod.BST_SEMI_RETRY_MIN.asInt(), PvpBotMod.BST_SEMI_RETRY_MAX.asInt());
+                  f.bstSemiRetry = now + rlo * 20 + ThreadLocalRandom.current().nextInt((rhi - rlo) * 20 + 1);
+               }
+            }
          }
 
-         bstSprintReset(server, name, f, bot, baiting ? -1 : fwd, f.bstDir == 0 || !PvpBotMod.BST_STRAFE.on() || baiting ? 0 : f.bstDir);
+         bstSprintReset(server, name, f, bot, baiting ? -1 : fwd, f.bstSemi && !baiting && PvpBotMod.BST_STRAFE.on() ? f.bstDir : 0);
       }
 
       return true;
@@ -12825,6 +12865,11 @@ final class Fighting {
 
       boolean cryHold = cryK && PvpBotMod.CRYSTAL_NOHEAL.on() && !cryVulnerable(f, bot);
       if (cryHold) {
+         hpNow = 100.0;
+      }
+
+      if (PvpBotMod.FIGHT_LOWER.on() && !cryHold && fightOnLower(bot, target)) {
+         // the target has less health than the bot: no healing, keep fighting
          hpNow = 100.0;
       }
 
@@ -22266,7 +22311,7 @@ final class Gui {
       cat("Wind & Mace", "windclimb", "windclimbheight", "windmacechance", "windmacehearts", "windmacecooldown", "finishmacechance", "adapthits", "adaptmacechance", "adaptmacemin", "adaptmacemax", "windjumpdelay", "windjumpchance", "macetrade", "maceoutnumbered", "maceoutnumberedcount", "maceoutnumberedboost", "healabort", "windcounter", "windcounterchance", "windcounterrange", "windcountercooldown", "macefear", "macefearrun", "macefearradius", "macefeardist");
       cat("Mace Pressure", "macefinishaggro", "macefinishhearts", "macetotem", "maceretry", "maceretrymax", "macechaingap", "macepressure", "macepressurerange", "webmace", "macekeepdist", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax", "divelead");
       cat("Opening", "opening", "openingdist", "openwait", "openwebchance", "openwebcount");
-      cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback", "botbait", "botbaithearts", "botbaithits", "botbaitticks", "botsemi", "botsemigap", "botsemifwd", "botselfpredict");
+      cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback", "botbait", "botbaithearts", "botbaithits", "botbaitticks", "botsemi", "botsemihits", "botsemimin", "botsemimax", "botsemiretrymin", "botsemiretrymax", "botsemigap", "botselfpredict");
       cat("Potions & Items", "refill", "refillradius", "refillabort", "refillticks");
       catIcon("Logic", Items.COMPARATOR);
       cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds", "humanflick", "humantrack", "humantrackspeed", "humanflickerr");
@@ -22277,7 +22322,7 @@ final class Gui {
       cat("Combat", "combostrafe", "combochance", "combohits", "firstkbchance", "hitwebpattern", "keepvarychance", "keepvarymin", "backstab", "backstabchance", "backstabmin", "backstabmax", "backstabside", "backstabcooldown", "reachtrim", "critcircle", "closeaim", "critguard", "critguardhits", "critguardmin", "critguardmax");
       cat("Restock", "restock", "restockdist", "restockbelow", "restockdurability", "restockcooldown", "restockwebs");
       cat("Ranged", "rangedchance", "rangedmin", "rangedmax", "rangedcooldown");
-      cat("Sword Tech", "jumpresetwindow", "jumpresetrange", "lowfightchance", "prep", "prepgapples", "prepdist", "prepaxe", "baitchance", "baitticks", "baitcooldown", "pearlaggro", "pearlaggromin", "pearlaggrocd", "pearlaggrohearts");
+      cat("Sword Tech", "jumpresetwindow", "jumpresetrange", "lowfightchance", "fightlower", "prep", "prepgapples", "prepdist", "prepaxe", "baitchance", "baitticks", "baitcooldown", "pearlaggro", "pearlaggromin", "pearlaggrocd", "pearlaggrohearts");
       cat("Elytra", "elytrachance", "elytramaxglides", "elytraburstchance", "elytradisengage", "elytrareach", "elytradurability", "elytraescapechance", "elytraescapedist", "elytrachasechance", "elytrachasedist", "elytrachaseclose", "elytraboosts", "elytratakeoff");
       cat("Pathfinding", "pathfind", "pathmode", "pathrange", "pathnodes", "pathreplan", "pathbudget", "pathdrop", "pathwiden", "pathdeadmem", "pathcloserange", "pathdelay", "gotonodes", "gotobudget", "pathhop");
       cat("FFA & Loot", "ffaloot", "ffafreeze", "ffalootrange", "ffalootmax", "ffamingear", "ffabreakchests", "lootchestrichness", "lootchestfillrange");
