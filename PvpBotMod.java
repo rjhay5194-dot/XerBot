@@ -401,6 +401,13 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt FIGHT_LOWER = opt("fightlower", "fight_when_target_lower", 1.0, 0.0, 1.0, true, "the bot keeps fighting instead of healing while its target has less health than it, unless both are at 1 heart or less");
    static final PvpBotMod.Opt BST_SEMI_GAP = opt("botsemigap", "bot_style_semi_gap", 3.0, 1.5, 3.0, false, "bot style: blocks of space kept during the strafe combo (never more than the real melee reach, so every hit connects)");
    static final PvpBotMod.Opt BST_PREDICT = opt("botselfpredict", "bot_style_self_predict", 1.0, 0.0, 1.0, true, "bot style: the crosshair is corrected for the bot's own movement, so strafing and circling never cost it aim");
+   static final PvpBotMod.Opt CARE = opt("care", "careful_heal", 1.0, 0.0, 1.0, true, "careful heal: when the bot must heal, could die to one hit or crit, and the target is closing in, it runs off, hides behind a wall (plus web under planks) and then heals fast");
+   static final PvpBotMod.Opt CARE_DIST_A = opt("caredista", "careful_heal_dist_a", 4.0, 2.5, 10.0, false, "careful heal: first keep-away distance, one of the two is picked at random each time");
+   static final PvpBotMod.Opt CARE_DIST_B = opt("caredistb", "careful_heal_dist_b", 6.0, 2.5, 10.0, false, "careful heal: second keep-away distance");
+   static final PvpBotMod.Opt CARE_RANGE = opt("carerange", "careful_heal_range", 6.0, 3.0, 12.0, false, "careful heal: the target must be within this many blocks and closing in");
+   static final PvpBotMod.Opt CARE_DANGER = opt("caredanger", "careful_heal_danger", 1.0, 0.3, 3.0, false, "careful heal: danger level, multiplies the estimated crit damage of the target compared with the bot's health");
+   static final PvpBotMod.Opt CARE_MAX = opt("caremax", "careful_heal_max_blocks", 12.0, 3.0, 20.0, false, "careful heal: most wall blocks it places");
+   static final PvpBotMod.Opt CARE_WEB = opt("careweb", "careful_heal_web", 1.0, 0.0, 1.0, true, "careful heal: also place a cobweb with planks on top in front of the bot");
    static final PvpBotMod.Opt REFILL = opt("refill", "bucket_refill", 1.0, 0.0, 1.0, true, "a bot holding an empty bucket (and no water bucket) walks to a nearby water source and picks it up, but only while its target is healing or stuck in a web");
    static final PvpBotMod.Opt REFILL_RADIUS = opt("refillradius", "bucket_refill_radius", 8.0, 2.0, 16.0, false, "blocks around the bot searched for a water source");
    static final PvpBotMod.Opt REFILL_ABORT = opt("refillabort", "bucket_refill_abort", 3.5, 1.0, 8.0, false, "the refill trip is dropped when the target comes this close (unless the water is within 3 blocks)");
@@ -2971,6 +2978,11 @@ public class PvpBotMod implements ModInitializer {
       int pearlCartUntil;
       boolean pearlCartPending;
       int nextWallDef;
+      int nextCare, careStage, careStart, careIdx, careSub, careHide, careWebs;
+      double careLast = 99.0;
+      boolean careExtra;
+      java.util.List<BlockPos> careCells = new java.util.ArrayList<>();
+      java.util.List<Integer> careKind = new java.util.ArrayList<>();
       int wallStage;
       int wallStart;
       int wallIdx;
@@ -3600,6 +3612,7 @@ public class PvpBotMod implements ModInitializer {
             WEBHOP,
       WALLDEF,
       HEALBUILD,
+      CAREHEAL,
       CRYSTAL;
    }
 
@@ -8376,6 +8389,9 @@ final class Fighting {
                   case HEALBUILD:
                      healBuildPhase(server, name, f, bot, target, dist);
                      break;
+                  case CAREHEAL:
+                     careHealPhase(server, name, f, bot, target, dist);
+                     break;
                   case RELOAD:
                      reloadPhase(server, name, f, bot, target, dist);
                      break;
@@ -12889,7 +12905,8 @@ final class Fighting {
          }
       }
 
-      if (cartDefenseStep(server, name, f, bot, target, dist)
+      if (careHealStep(server, name, f, bot, target, dist, hpNow)
+         || cartDefenseStep(server, name, f, bot, target, dist)
          || wallDefStep(server, name, f, bot, target, dist)
          || lastShotStep(server, name, f, bot, target, dist, hpNow)
          || knockShotStep(server, name, f, bot, target, dist)
@@ -13909,6 +13926,257 @@ final class Fighting {
             f.wallIdx++;
             f.wallStage = 1;
             break;
+      }
+   }
+
+
+   // ---- careful heal: run, wall off the target's view, then heal
+
+   static double careHitDamage(ServerPlayerEntity target) {
+      String id = Registries.ITEM.getId(target.getMainHandStack().getItem()).getPath();
+      double d = 1.0;
+      if (id.contains("sword")) {
+         d = id.startsWith("netherite") ? 8.0 : id.startsWith("diamond") ? 7.0 : id.startsWith("iron") ? 6.0 : id.startsWith("stone") ? 5.0 : 4.0;
+      } else if (id.endsWith("_axe")) {
+         d = id.startsWith("netherite") ? 10.0 : id.startsWith("diamond") || id.startsWith("iron") ? 9.0 : id.startsWith("stone") ? 9.0 : 7.0;
+      } else if (id.equals("mace")) {
+         d = 12.0;
+      } else if (id.equals("trident")) {
+         d = 9.0;
+      }
+
+      if (target.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.STRENGTH)) {
+         d += 3.0;
+      }
+
+      return d;
+   }
+
+   static boolean careHidden(ServerPlayerEntity bot, ServerPlayerEntity target) {
+      net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
+      net.minecraft.util.math.Vec3d eye = target.getEyePos();
+      for (double hy : new double[]{0.1, 0.9, 1.7}) {
+         net.minecraft.util.math.Vec3d to = new net.minecraft.util.math.Vec3d(bot.getX(), bot.getY() + hy, bot.getZ());
+         net.minecraft.util.hit.HitResult r = w.raycast(new net.minecraft.world.RaycastContext(eye, to, net.minecraft.world.RaycastContext.ShapeType.COLLIDER, net.minecraft.world.RaycastContext.FluidHandling.NONE, bot));
+         if (r.getType() == net.minecraft.util.hit.HitResult.Type.MISS) {
+            return false;
+         }
+      }
+
+      return true;
+   }
+
+   static boolean careHealStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double hpNow) {
+      double last = f.careLast;
+      f.careLast = dist;
+      if (!PvpBotMod.CARE.on() || f.phase != PvpBotMod.Phase.FIGHT || PvpBotMod.globalTick < f.nextCare || PvpBotMod.globalTick < f.nextEatTick) {
+         return false;
+      }
+
+      double eatAt = BotSupport.eatThresholdHearts(f);
+      if (eatAt <= 0.0 || hpNow > eatAt * 2.0 || healNotNeeded(bot, target) || BotSupport.findFoodIndex(bot) < 0) {
+         return false;
+      }
+
+      if (dist > PvpBotMod.CARE_RANGE.value || !bot.isOnGround() || BotSupport.inCobweb(bot) || f.fortEat) {
+         return false;
+      }
+
+      boolean closing = dist < last - 0.03 || dist <= 3.5;
+      if (!closing) {
+         return false;
+      }
+
+      double dmg = careHitDamage(target) * 1.5 * (1.0 - Math.min(20.0, bot.getArmor()) * 0.04) * PvpBotMod.CARE_DANGER.value;
+      if (healthOf(bot) > dmg) {
+         return false;
+      }
+
+      boolean solid = wallBlockIndex(bot) >= 0 || findLogIndex(bot) >= 0;
+      boolean web = BotSupport.findItemIndex(bot, Items.COBWEB) >= 0;
+      if (!solid && !web) {
+         return false;
+      }
+
+      f.nextCare = PvpBotMod.globalTick + 100;
+      if (dist < 3.5 && startItemEscape(server, name, f, bot, target)) {
+         flog(f, "careful heal: escaped with an item");
+         return true;
+      }
+
+      if (dist < 2.0) {
+         return false;
+      }
+
+      BotSupport.run(server, "player " + name + " stop");
+      clearFightFlags(f);
+      f.phase = PvpBotMod.Phase.CAREHEAL;
+      f.careStage = 0;
+      f.careStart = PvpBotMod.globalTick;
+      f.careHide = chance(50.0) ? (int) Math.round(PvpBotMod.CARE_DIST_A.value) : (int) Math.round(PvpBotMod.CARE_DIST_B.value);
+      f.careCells.clear();
+      f.careKind.clear();
+      f.careIdx = 0;
+      f.careSub = 0;
+      f.careExtra = false;
+      flog(f, "careful heal: low and in danger, running to " + f.careHide + " blocks then hiding");
+      return true;
+   }
+
+   static void careHealDone(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot) {
+      BotSupport.run(server, "player " + name + " stop");
+      BotSupport.run(server, "player " + name + " unsprint");
+      f.phase = PvpBotMod.Phase.FIGHT;
+      f.nextCare = PvpBotMod.globalTick + 200;
+      startEat(server, name, f, bot, true);
+      if (f.phase == PvpBotMod.Phase.EAT) {
+         f.fortEat = true;
+      }
+   }
+
+   static void careAddWall(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, int half) {
+      double dx = target.getX() - bot.getX();
+      double dz = target.getZ() - bot.getZ();
+      double dl = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
+      double ux = dx / dl;
+      double uz = dz / dl;
+      double px = -uz;
+      double pz = ux;
+      int by = bot.getBlockY();
+      for (int h = 0; h < 3; h++) {
+         for (int k = -half; k <= half; k++) {
+            BlockPos c = BlockPos.ofFloored(bot.getX() + ux * 2.0 + px * k, by + h, bot.getZ() + uz * 2.0 + pz * k);
+            if (!f.careCells.contains(c)) {
+               f.careCells.add(c);
+               f.careKind.add(0);
+            }
+         }
+      }
+   }
+
+   static void careHealPhase(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
+      if (!target.isAlive() || BotSupport.inCobweb(bot) || now - f.careStart > 140) {
+         careHealDone(server, name, f, bot);
+         return;
+      }
+
+      if (f.careStage == 0) {
+         if (dist < 2.0) {
+            flog(f, "careful heal: caught, healing right away");
+            careHealDone(server, name, f, bot);
+            return;
+         }
+
+         boolean far = dist >= f.careHide;
+         if (far || now - f.careStart > 35) {
+            BotSupport.run(server, "player " + name + " stop");
+            BotSupport.run(server, "player " + name + " unsprint");
+            craftPlanks(bot);
+            if (wallBlockIndex(bot) >= 0) {
+               careAddWall(f, bot, target, 1);
+            }
+
+            f.careStage = 1;
+            f.careIdx = 0;
+            f.careSub = 0;
+            return;
+         }
+
+         if (now % 3 == 0) {
+            double dx = bot.getX() - target.getX();
+            double dz = bot.getZ() - target.getZ();
+            double dl = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
+            double ax = bot.getX() + dx / dl * 4.0;
+            double az = bot.getZ() + dz / dl * 4.0;
+            if (BotSupport.hazardAt(w, ax, bot.getY(), az)) {
+               f.careStart = now - 40;
+               return;
+            }
+
+            BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(ax) + " " + BotSupport.fmt(bot.getEyeY()) + " " + BotSupport.fmt(az));
+            BotSupport.run(server, "player " + name + " move forward");
+            BotSupport.run(server, "player " + name + " sprint");
+            if (bot.horizontalCollision && bot.isOnGround()) {
+               BotSupport.run(server, "player " + name + " jump once");
+            }
+         }
+
+         return;
+      }
+
+      if (dist < 2.0) {
+         careHealDone(server, name, f, bot);
+         return;
+      }
+
+      if (f.careStage == 1 || f.careStage == 2) {
+         boolean solidStage = f.careStage == 1;
+         while (f.careIdx < f.careCells.size()) {
+            BlockPos c = f.careCells.get(f.careIdx);
+            BlockPos below = c.down();
+            boolean canHold = w.getBlockState(below).isFullCube(w, below) || f.careCells.contains(below) && !w.getBlockState(below).isAir() || f.careKind.get(f.careIdx) == 2;
+            if (w.getBlockState(c).isAir() && canHold && f.careIdx < PvpBotMod.CARE_MAX.asInt() + 2) {
+               break;
+            }
+
+            f.careIdx++;
+         }
+
+         if (f.careIdx >= f.careCells.size()) {
+            if (solidStage) {
+               if (!f.careExtra && !careHidden(bot, target) && wallBlockIndex(bot) >= 0) {
+                  f.careExtra = true;
+                  careAddWall(f, bot, target, 2);
+                  return;
+               }
+
+               f.careStage = 2;
+               f.careCells.clear();
+               f.careKind.clear();
+               f.careIdx = 0;
+               f.careSub = 0;
+               if (PvpBotMod.CARE_WEB.on() && BotSupport.findItemIndex(bot, Items.COBWEB) >= 0) {
+                  double dx = target.getX() - bot.getX();
+                  double dz = target.getZ() - bot.getZ();
+                  double dl = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
+                  BlockPos a = BlockPos.ofFloored(bot.getX() + dx / dl * 1.3, bot.getBlockY(), bot.getZ() + dz / dl * 1.3);
+                  if (!a.equals(bot.getBlockPos())) {
+                     f.careCells.add(a);
+                     f.careKind.add(1);
+                     if (wallBlockIndex(bot) >= 0) {
+                        f.careCells.add(a.up());
+                        f.careKind.add(2);
+                     }
+                  }
+               }
+
+               return;
+            }
+
+            careHealDone(server, name, f, bot);
+            return;
+         }
+
+         BlockPos c = f.careCells.get(f.careIdx);
+         if (f.careSub == 0) {
+            int kind = f.careKind.get(f.careIdx);
+            int bi = kind == 1 ? BotSupport.findItemIndex(bot, Items.COBWEB) : wallBlockIndex(bot);
+            int slot = bi < 0 ? -1 : BotSupport.toHotbar(bot, bi, BotSupport.findWeaponSlot(bot));
+            if (slot < 0) {
+               f.careIdx++;
+               return;
+            }
+
+            BotSupport.run(server, "player " + name + " hotbar " + (slot + 1));
+            BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(c.getX() + 0.5) + " " + BotSupport.fmt(c.getY()) + " " + BotSupport.fmt(c.getZ() + 0.5));
+            f.careSub = 1;
+         } else {
+            BotSupport.useOnce(server, name, f);
+            f.careIdx++;
+            f.careSub = 0;
+         }
       }
    }
 
@@ -22312,7 +22580,7 @@ final class Gui {
       cat("Mace Pressure", "macefinishaggro", "macefinishhearts", "macetotem", "maceretry", "maceretrymax", "macechaingap", "macepressure", "macepressurerange", "webmace", "macekeepdist", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax", "divelead");
       cat("Opening", "opening", "openingdist", "openwait", "openwebchance", "openwebcount");
       cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback", "botbait", "botbaithearts", "botbaithits", "botbaitticks", "botsemi", "botsemihits", "botsemimin", "botsemimax", "botsemiretrymin", "botsemiretrymax", "botsemigap", "botselfpredict");
-      cat("Potions & Items", "refill", "refillradius", "refillabort", "refillticks");
+      cat("Potions & Items", "refill", "refillradius", "refillabort", "refillticks", "care", "caredista", "caredistb", "carerange", "caredanger", "caremax", "careweb");
       catIcon("Logic", Items.COMPARATOR);
       cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds", "humanflick", "humantrack", "humantrackspeed", "humanflickerr");
       cat("Eating", "mirrorheal", "mirrorfightdist", "healpressure", "healpressureweb", "healpressureback");
