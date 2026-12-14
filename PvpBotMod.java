@@ -405,7 +405,7 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt CARE_DIST_A = opt("caredista", "careful_heal_dist_a", 4.0, 2.5, 10.0, false, "careful heal: first keep-away distance, one of the two is picked at random each time");
    static final PvpBotMod.Opt CARE_DIST_B = opt("caredistb", "careful_heal_dist_b", 6.0, 2.5, 10.0, false, "careful heal: second keep-away distance");
    static final PvpBotMod.Opt CARE_RANGE = opt("carerange", "careful_heal_range", 6.0, 3.0, 12.0, false, "careful heal: the target must be within this many blocks and closing in");
-   static final PvpBotMod.Opt CARE_DANGER = opt("caredanger", "careful_heal_danger", 1.0, 0.3, 3.0, false, "careful heal: danger level, multiplies the estimated crit damage of the target compared with the bot's health");
+   static final PvpBotMod.Opt CARE_DANGER = opt("caredanger", "careful_heal_danger", 1.6, 0.3, 3.0, false, "careful heal: danger level, multiplies the estimated crit damage of the target compared with the bot's health");
    static final PvpBotMod.Opt CARE_MAX = opt("caremax", "careful_heal_max_blocks", 12.0, 3.0, 20.0, false, "careful heal: most wall blocks it places");
    static final PvpBotMod.Opt CARE_WEB = opt("careweb", "careful_heal_web", 1.0, 0.0, 1.0, true, "careful heal: also place a cobweb with planks on top in front of the bot");
    static final PvpBotMod.Opt REFILL = opt("refill", "bucket_refill", 1.0, 0.0, 1.0, true, "a bot holding an empty bucket (and no water bucket) walks to a nearby water source and picks it up, but only while its target is healing or stuck in a web");
@@ -2978,6 +2978,7 @@ public class PvpBotMod implements ModInitializer {
       int pearlCartUntil;
       boolean pearlCartPending;
       int nextWallDef;
+      int careLogAt;
       int nextCare, careStage, careStart, careIdx, careSub, careHide, careWebs;
       double careLast = 99.0;
       boolean careExtra;
@@ -13952,6 +13953,10 @@ final class Fighting {
       return d;
    }
 
+   static String fmt1(double v) {
+      return String.format(Locale.ROOT, "%.1f", v);
+   }
+
    static boolean careHidden(ServerPlayerEntity bot, ServerPlayerEntity target) {
       net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
       net.minecraft.util.math.Vec3d eye = target.getEyePos();
@@ -13982,13 +13987,16 @@ final class Fighting {
          return false;
       }
 
-      boolean closing = dist < last - 0.03 || dist <= 3.5;
-      if (!closing) {
-         return false;
-      }
 
-      double dmg = careHitDamage(target) * 1.5 * (1.0 - Math.min(20.0, bot.getArmor()) * 0.04) * PvpBotMod.CARE_DANGER.value;
+      double raw = careHitDamage(target) * 1.5;
+      double arm = bot.getArmor();
+      double dmg = raw * (1.0 - Math.min(20.0, Math.max(arm / 5.0, arm - raw / 2.0)) / 25.0) * PvpBotMod.CARE_DANGER.value;
       if (healthOf(bot) > dmg) {
+         if (PvpBotMod.globalTick >= f.careLogAt) {
+            f.careLogAt = PvpBotMod.globalTick + 100;
+            flog(f, "careful heal: not dangerous enough (hp " + fmt1(healthOf(bot)) + " > estimated hit " + fmt1(dmg) + ")");
+         }
+
          return false;
       }
 
@@ -13999,13 +14007,10 @@ final class Fighting {
       }
 
       f.nextCare = PvpBotMod.globalTick + 100;
+      flog(f, "careful heal: triggered at hp " + fmt1(healthOf(bot)) + ", dist " + fmt1(dist));
       if (dist < 3.5 && startItemEscape(server, name, f, bot, target)) {
          flog(f, "careful heal: escaped with an item");
          return true;
-      }
-
-      if (dist < 2.0) {
-         return false;
       }
 
       BotSupport.run(server, "player " + name + " stop");
@@ -14063,14 +14068,14 @@ final class Fighting {
       }
 
       if (f.careStage == 0) {
-         if (dist < 2.0) {
-            flog(f, "careful heal: caught, healing right away");
-            careHealDone(server, name, f, bot);
-            return;
-         }
-
-         boolean far = dist >= f.careHide;
+         boolean far = dist >= f.careHide || dist >= 2.5 && BotSupport.inCobweb(target);
          if (far || now - f.careStart > 35) {
+            if (dist < 2.0) {
+               flog(f, "careful heal: caught, healing right away");
+               careHealDone(server, name, f, bot);
+               return;
+            }
+
             BotSupport.run(server, "player " + name + " stop");
             BotSupport.run(server, "player " + name + " unsprint");
             craftPlanks(bot);
