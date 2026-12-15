@@ -194,8 +194,6 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt HEAD_WEB_BREAK = opt("headwebbreak", "head_web_break", 1.0, 0.0, 1.0, true, "a bot stuck in a web at head level breaks it with its weapon (when headwebwater is on it tries water first and breaks it after headwebwaterticks)");
    static final PvpBotMod.Opt WEB_EXPECT_SHIELD = opt("webexpectshield", "web_expect_shield", 50.0, 0.0, 100.0, false, "percent chance a bot breaking a web expects an attack and keeps its shield up while the target is within 10 blocks");
    static final PvpBotMod.Opt SPEED_NOJUMP = opt("speednojump", "speed_no_jump", 1.0, 0.0, 1.0, true, "with any Speed effect the bot does not jump or crit");
-   static final PvpBotMod.Opt SPEED_HITS_MIN = opt("speedhitsmin", "speed_hits_min", 2.0, 1.0, 10.0, false, "fewest hits in a row (without being hit) before a Speed II bot jumps for a crit");
-   static final PvpBotMod.Opt SPEED_HITS_MAX = opt("speedhitsmax", "speed_hits_max", 4.0, 1.0, 10.0, false, "most hits in a row before a Speed II bot jumps for a crit");
    static final PvpBotMod.Opt WEB_HOP_MOM = opt("webhopmom", "web_hop_mom", 1.0, 0.0, 1.0, true, "momentum web hop: the bot keeps forward + sprint held, places the block where its jump will land and keeps running (off = stop and pillar)");
    static final PvpBotMod.Opt REACH_CENTER = opt("reachcenter", "reach_center", 3.2, 2.0, 4.5, false, "blocks: hard cap on eye-to-target-centre distance for every melee hit (a vanilla 3.0 box reach is about 3.4 centre distance, lower this to make bots hit shorter)");
    static final PvpBotMod.Opt COMBO = opt("combostrafe", "combo_strafe", 1.0, 0.0, 1.0, true, "combo style: the bot strafes and lands several knockback (sprint) hits in a row, then crits; it only keeps its distance during this combo part");
@@ -301,9 +299,6 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt ALWAYSCRIT_DIST = opt(
       "alwayscritdist", "always_crit_dist", 1.0, 0.5, 3.0, false, "blocks: closer than this, every hit is a crit attempt"
    );
-   static final PvpBotMod.Opt ALWAYSCRIT_SPEED = opt(
-      "alwayscritspeed", "always_crit_speed", 0.04, 0.0, 0.3, false, "target speed (blocks per tick) below which it counts as barely moving"
-   );
    static final PvpBotMod.Opt DTAP_CHANCE = opt(
       "dtapchance", "d_tap_chance", 25.0, 0.0, 100.0, false, "percent chance to side-step (D-tap) for a moment after a landed hit, to dodge the counter hit"
    );
@@ -344,10 +339,6 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt OPENING_WAIT = opt("openwait", "opening_wait", 80.0, 20.0, 400.0, false, "ticks the bot waits for the target to make the first move before it rushes in");
    static final PvpBotMod.Opt OPENWEB_CHANCE = opt("openwebchance", "opening_web_chance", 40.0, 0.0, 100.0, false, "percent chance to place webs in front of the bot during the opening");
    static final PvpBotMod.Opt OPENWEB_COUNT = opt("openwebcount", "opening_web_count", 4.0, 2.0, 4.0, false, "most webs placed in the opening (2 up to this many)");
-   static final PvpBotMod.Opt FLICK_TURNS = opt("flickturns", "flick_turns", 1.0, 0.0, 1.0, true, "not used any more (the bot now turns back to its target at once)");
-   static final PvpBotMod.Opt SURPRISE_CHANCE = opt("surprisechance", "surprise_chance", 80.0, 0.0, 100.0, false, "not used any more (the bot now turns back to its target at once)");
-   static final PvpBotMod.Opt SURPRISE_MIN = opt("surprisedelaymin", "surprise_delay_min", 4.0, 0.0, 30.0, false, "not used any more (the bot now turns back to its target at once)");
-   static final PvpBotMod.Opt SURPRISE_MAX = opt("surprisedelaymax", "surprise_delay_max", 10.0, 0.0, 40.0, false, "not used any more (the bot now turns back to its target at once)");
    static final PvpBotMod.Opt AIM_FAST = opt("aimfast", "aim_fast", 60.0, 0.0, 100.0, false, "how much a fast moving target (across the bot's view, up or down counts extra) hurts the bot's melee aim: more lag, aim error and slower turning, so swings can miss. The bot's own movement never costs aim. 0 = off");
    static final PvpBotMod.Opt AIM_FAST_START = opt("aimfaststart", "aim_fast_start", 0.12, 0.02, 0.5, false, "target speed across the bot's view (blocks per tick) where the fast-target aim penalty starts (walking sideways is about 0.2)");
    static final PvpBotMod.Opt AIM_FAST_MAX = opt("aimfastmax", "aim_fast_max", 14.0, 1.0, 40.0, false, "largest random aim error in degrees the fast-target penalty adds");
@@ -408,6 +399,13 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt CARE_DANGER = opt("caredanger", "careful_heal_danger", 1.6, 0.3, 3.0, false, "careful heal: danger level, multiplies the estimated crit damage of the target compared with the bot's health");
    static final PvpBotMod.Opt CARE_MAX = opt("caremax", "careful_heal_max_blocks", 12.0, 3.0, 20.0, false, "careful heal: most wall blocks it places");
    static final PvpBotMod.Opt CARE_WEB = opt("careweb", "careful_heal_web", 1.0, 0.0, 1.0, true, "careful heal: also place a cobweb with planks on top in front of the bot");
+   static final PvpBotMod.Opt CARE_APPROACH = opt("careapproach", "careful_heal_needs_approach", 1.0, 0.0, 1.0, true, "careful heal: only starts while the target is closing in (or is already within 3 blocks)");
+   static final PvpBotMod.Opt CARE_WEBWALL = opt("carewebwall", "careful_heal_web_wall_chance", 50.0, 0.0, 100.0, false, "careful heal: percent chance of the web wall (two cobwebs with blocks on top) instead of the solid 2x2 wall");
+   static final PvpBotMod.Opt CARE_JUMP = opt("carejump", "careful_heal_panic_jump_chance", 40.0, 0.0, 100.0, false, "careful heal: percent chance the bot panics, holds jump and places many more blocks in front");
+   static final PvpBotMod.Opt FINISH_CRIT = opt("finishcrit", "finish_crit", 1.0, 0.0, 1.0, true, "the target is low: hold jump and spam crits, also from 2 to 2.5 blocks away");
+   static final PvpBotMod.Opt FINISH_HEARTS = opt("finishhearts", "finish_crit_hearts", 3.0, 0.5, 10.0, false, "target hearts at or under which the crit spam starts");
+   static final PvpBotMod.Opt FINISH_SHOT = opt("finishshot", "finish_shot", 1.0, 0.0, 1.0, true, "shoot an arrow when a nearly dead target runs away or heals (needs a bow or crossbow and arrows)");
+   static final PvpBotMod.Opt FINISH_SHOT_HEARTS = opt("finishshothearts", "finish_shot_hearts", 2.0, 0.5, 10.0, false, "target hearts at or under which the bot shoots at a retreating target");
    static final PvpBotMod.Opt REFILL = opt("refill", "bucket_refill", 1.0, 0.0, 1.0, true, "a bot holding an empty bucket (and no water bucket) walks to a nearby water source and picks it up, but only while its target is healing or stuck in a web");
    static final PvpBotMod.Opt REFILL_RADIUS = opt("refillradius", "bucket_refill_radius", 8.0, 2.0, 16.0, false, "blocks around the bot searched for a water source");
    static final PvpBotMod.Opt REFILL_ABORT = opt("refillabort", "bucket_refill_abort", 3.5, 1.0, 8.0, false, "the refill trip is dropped when the target comes this close (unless the water is within 3 blocks)");
@@ -421,12 +419,8 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt KB_HOLD = opt("kbhold", "kb_hold_forward", 1.0, 0.0, 1.0, true, "when the bot is hit and knocked it holds W (forward and sprint) and does not strafe, so the jump reset always works");
    static final PvpBotMod.Opt KB_HOLD_TICKS = opt("kbholdticks", "kb_hold_ticks", 12.0, 3.0, 30.0, false, "most ticks the bot holds forward and stops strafing after it was hit");
    static final PvpBotMod.Opt STAP = opt("stap", "s_tap", 1.0, 0.0, 1.0, true, "S-tap: every sword or axe hit gets a tap; an S-tap presses backward for stapmin to stapmax ticks, then forward again");
-   static final PvpBotMod.Opt STAP_KNOCK = opt("stapknock", "s_tap_knock", 1.0, 0.3, 4.0, false, "not used any more (every hit now gets an S-tap or W-tap)");
    static final PvpBotMod.Opt STAP_MIN = opt("stapmin", "s_tap_hold_min", 3.0, 1.0, 20.0, false, "fewest ticks an S-tap holds S");
    static final PvpBotMod.Opt STAP_MAX = opt("stapmax", "s_tap_hold_max", 10.0, 1.0, 20.0, false, "most ticks of the first S press; it ends earlier once the target can no longer reach the bot");
-   static final PvpBotMod.Opt STAP_CRIT_MIN = opt("stapcritmin", "s_tap_crit_min", 1.0, 1.0, 5.0, false, "not used any more");
-   static final PvpBotMod.Opt STAP_CRIT_MAX = opt("stapcritmax", "s_tap_crit_max", 3.0, 1.0, 5.0, false, "not used any more");
-   static final PvpBotMod.Opt STAP_MIX = opt("stapmix", "s_tap_mix", 50.0, 0.0, 100.0, false, "not used any more");
    static final PvpBotMod.Opt WTAP = opt("wtap", "w_tap", 1.0, 0.0, 1.0, true, "W-tap: after a sword or axe hit the bot lets go of forward for a moment, then presses forward and sprint again");
    static final PvpBotMod.Opt WTAP_CHANCE = opt("wtapchance", "w_tap_share", 25.0, 0.0, 100.0, false, "percent of hits that use a W-tap instead of an S-tap (always a W-tap if stap is off; never against a target pinned to a wall)");
    static final PvpBotMod.Opt WTAP_MIN = opt("wtapmin", "w_tap_hold_min", 3.0, 1.0, 8.0, false, "shortest W-tap (ticks without forward)");
@@ -462,11 +456,6 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt DOUBLE_CRIT = opt("doublecrit", "comboed_double_crit", 1.0, 0.0, 1.0, true, "when comboed (2 hits taken in a row) the bot answers with two jump crits");
    static final PvpBotMod.Opt CHASE_CRIT = opt("spamcrit", "spam_crit_run_or_heal", 1.0, 0.0, 1.0, true, "spam jump crits while the target runs away or eats or drinks");
    static final PvpBotMod.Opt WALL_PRESSURE = opt("wallpressure", "wall_pin_pressure", 1.0, 0.0, 1.0, true, "against a target pinned to a wall the bot only S-taps: no W-tap, no side step, no crit jump");
-   static final PvpBotMod.Opt POT_SAFE = opt("potsafe", "potion_safe_distance", 5.0, 4.5, 10.0, false, "not used any more (the bot only looks away and throws, without running first)");
-   static final PvpBotMod.Opt SIDE_HIT_CHANCE = opt("sidehitchance", "side_hit_chance", 80.0, 0.0, 100.0, false, "not used any more (replaced by combowdsa and combowd)");
-   static final PvpBotMod.Opt SIDE_HIT_MIN = opt("sidehitmin", "side_hit_min", 5.0, 1.0, 20.0, false, "not used any more (replaced by combowdsa and combowd)");
-   static final PvpBotMod.Opt SIDE_HIT_MAX = opt("sidehitmax", "side_hit_max", 8.0, 1.0, 20.0, false, "not used any more (replaced by combowdsa and combowd)");
-   static final PvpBotMod.Opt SIDE_HIT_RETURN = opt("sidehitreturn", "side_hit_return_chance", 75.0, 0.0, 100.0, false, "not used any more (replaced by combowdsa and combowd)");
    static final PvpBotMod.Opt KEEP_GAP = opt("keepgap", "keep_gap_blocks", 0.1, 0.0, 2.0, false, "with keeponlyweb on: the bot lets go of forward when the space between it and the target is this many blocks");
    static final PvpBotMod.Opt COMBO_NO_SHIELD = opt("combonoshield", "combo_no_shield", 1.0, 0.0, 1.0, true, "the bot does not raise its shield while it is comboing its target (it still blocks a diving mace)");
    static final PvpBotMod.Opt MISS_STRAFE = opt("missstrafe", "miss_strafe", 2.0, 0.0, 6.0, false, "the bot does not strafe until it has missed this many hits since it started this approach (0 = strafe any time)");
@@ -494,8 +483,6 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt WALLWEB_COOLDOWN = opt(
       "wallwebcooldown", "wall_web_cooldown", 120.0, 10.0, 600.0, false, "ticks before the wall web can be used again"
    );
-   static final PvpBotMod.Opt TURN_SPEED = opt(
-      "turnspeed", "turn_speed", 25.0, 5.0, 180.0, false, "not used any more (the bot now turns back to its target at once)");
    static final PvpBotMod.Opt MACEFINISH_CHANCE = opt(
       "macefinishaggro", "mace_finish_aggro", 95.0, 0.0, 100.0, false, "percent chance to attack aggressively with crits after a clean mace hit leaves the target very low"
    );
@@ -764,9 +751,6 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt MACE_FEAR = opt(
       "macefear", "mace_fear", 1.0, 0.0, 1.0, true, "bot gets scared (stops chasing) while the target is airborne with a mace, e.g. an elytra dive"
    );
-   static final PvpBotMod.Opt MACE_FEAR_CHANCE = opt(
-      "macefearchance", "mace_fear_chance", 100.0, 0.0, 100.0, false, "no longer used: the bot always reacts to a mace dive (kept so old configs still load)"
-   );
    static final PvpBotMod.Opt MACE_FEAR_RUN = opt(
       "macefearrun", "mace_fear_run_weight", 35.0, 0.0, 100.0, false, "percent of scared moments where the bot runs away instead of dodging in a small area"
    );
@@ -775,9 +759,6 @@ public class PvpBotMod implements ModInitializer {
    );
    static final PvpBotMod.Opt MACE_FEAR_DIST = opt(
       "macefeardist", "mace_fear_distance", 6.0, 2.0, 20.0, false, "blocks: mace fear only starts while the target is this close, and ends once the target is more than 3 blocks past this"
-   );
-   static final PvpBotMod.Opt FALL_SHIELD_CHANCE = opt(
-      "fallshieldchance", "fall_shield_chance", 100.0, 0.0, 100.0, false, "no longer used: the shield always goes up (and stays up) when the target is falling at the bot, or is high above it with a mace (kept so old configs still load)"
    );
    static final PvpBotMod.Opt FALL_MACE = opt(
       "fallmace", "fall_mace", 1.0, 0.0, 1.0, true, "when the bot falls toward the target it may smash it with a mace"
@@ -1136,18 +1117,6 @@ public class PvpBotMod implements ModInitializer {
       "webtraphearts", "panic_webtrap_hearts", 2.0, 0.0, 10.0, false, "health at or below which the panic web trap can trigger"
    );
    static final PvpBotMod.Opt WEBTRAP_COUNT = opt("webtrapcount", "panic_webtrap_count", 2.0, 2.0, 6.0, false, "cobwebs laid by the panic web trap");
-   static final PvpBotMod.Opt RANDOMWEB_CHANCE = opt(
-      "randomwebchance", "random_web_chance", 0.0, 0.0, 100.0, false, "disabled: random web placement with no hit needed (kept at 0)"
-   );
-   static final PvpBotMod.Opt RANDOMWEB_MINDIST = opt(
-      "randomwebmindist", "random_web_min_dist", 0.5, 0.2, 3.0, false, "shortest distance for a random web placement"
-   );
-   static final PvpBotMod.Opt RANDOMWEB_MAXDIST = opt(
-      "randomwebmaxdist", "random_web_max_dist", 1.4, 0.5, 4.0, false, "longest distance for a random web placement"
-   );
-   static final PvpBotMod.Opt RANDOMWEB_COOLDOWN = opt(
-      "randomwebcooldown", "random_web_cooldown_ticks", 60.0, 10.0, 600.0, false, "ticks between random web placement attempts"
-   );
    static final PvpBotMod.Opt POTIONS = opt(
       "potions", "splash_potions", 1.0, 0.0, 1.0, true, "bots use splash potions of healing/speed/strength/fire resistance"
    );
@@ -1159,9 +1128,6 @@ public class PvpBotMod implements ModInitializer {
    );
    static final PvpBotMod.Opt POTION_TWO = opt(
       "potiontwo", "potion_heal_two_hearts", 2.0, 0.0, 10.0, false, "at or below this many hearts the bot throws 2 healing splashes in a row, at any distance (never more than 2 until it is above 6 hearts again)"
-   );
-   static final PvpBotMod.Opt POTION_HEARTS2 = opt(
-      "potionhearts2", "potion_heal_hearts_double", 3.0, 0.0, 10.0, false, "not used any more: healing splashes repeat until at most one heart is missing"
    );
    static final PvpBotMod.Opt POTION_DELAY = opt(
       "potiondelay", "potion_delay_ticks", 200.0, 20.0, 2400.0, false, "ticks before another potion run can start after one finishes"
@@ -1191,9 +1157,6 @@ public class PvpBotMod implements ModInitializer {
    );
    static final PvpBotMod.Opt KIT_REPAIR = opt(
       "kitrepair", "kit_repair", 1.0, 0.0, 1.0, true, "kits are handed out at full durability, even when the saved items were damaged"
-   );
-   static final PvpBotMod.Opt FALL_BACK_CHANCE = opt(
-      "fallbackchance", "fall_back_chance", 100.0, 0.0, 100.0, false, "no longer used: a bot with no shield always backs away while facing a target that is falling at it, then hits it when it lands (kept so old configs still load)"
    );
    static final PvpBotMod.Opt PRED_WEB_CHANCE = opt(
       "predictwebchance", "predict_web_chance", 40.0, 0.0, 100.0, false, "percent chance to put a cobweb where a closing-in target is about to stand: when the bot starts healing with the target close, or when it is at 6 hearts or less and the target rushes it"
@@ -2790,7 +2753,6 @@ public class PvpBotMod implements ModInitializer {
       int placeStart;
       int placeCooldown;
       BlockPos placeCell;
-      boolean placeRandom;
       boolean placeRetried;
       int nextRandomWebTick;
       int strafeDir;
@@ -2981,7 +2943,8 @@ public class PvpBotMod implements ModInitializer {
       int careLogAt;
       int nextCare, careStage, careStart, careIdx, careSub, careHide, careWebs;
       double careLast = 99.0;
-      boolean careExtra;
+      int careClosingUntil, careBreakStart, finishShotNext;
+      boolean careEating, carePanic;
       java.util.List<BlockPos> careCells = new java.util.ArrayList<>();
       java.util.List<Integer> careKind = new java.util.ArrayList<>();
       int wallStage;
@@ -3320,7 +3283,6 @@ public class PvpBotMod implements ModInitializer {
          this.targetBlocking = false;
          this.blocking = false;
          this.placeStage = 0;
-         this.placeRandom = false;
          this.placeRetried = false;
          this.lastHp = -1.0;
          this.eatRolled = -1.0;
@@ -4567,7 +4529,6 @@ final class BotSupport {
             || !(PvpBotMod.HIT_WEB.value <= 0.0) && !(ThreadLocalRandom.current().nextDouble() * 100.0 >= PvpBotMod.HIT_WEB.value))) {
          int idx = findItemIndex(bot, Items.COBWEB);
          f.placeMode = 0;
-         f.placeRandom = false;
          if (idx >= 0 && PvpBotMod.HIT_WEB_PATTERN.value > 0.0 && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.HIT_WEB_PATTERN.value) {
             f.placeMode = 1 + ThreadLocalRandom.current().nextInt(3);
             f.placeSign = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
@@ -4584,26 +4545,6 @@ final class BotSupport {
                run(server, "player " + name + " hotbar " + (slot + 1));
                f.strafeDir = 0;
                f.placeStage = 1;
-               f.placeRandom = false;
-               f.placeRetried = false;
-               f.placeStart = PvpBotMod.globalTick;
-            }
-         }
-      }
-   }
-
-   static void startRandomWebPlace(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
-      if (f.placeStage == 0) {
-         int idx = findItemIndex(bot, Items.COBWEB);
-         if (idx >= 0 && randomWebAimPoint(bot, target, f) != null) {
-            int slot = toHotbar(bot, idx, findWeaponSlot(bot));
-            if (slot >= 0) {
-               run(server, "player " + name + " move");
-               run(server, "player " + name + " hotbar " + (slot + 1));
-               f.strafeDir = 0;
-               f.placeStage = 1;
-               f.placeRandom = true;
-               f.placeMode = 0;
                f.placeRetried = false;
                f.placeStart = PvpBotMod.globalTick;
             }
@@ -4661,7 +4602,6 @@ final class BotSupport {
       run(server, "player " + name + " hotbar " + (slot + 1));
       f.strafeDir = 0;
       f.placeStage = 1;
-      f.placeRandom = false;
       f.placeRetried = false;
       f.placeStart = PvpBotMod.globalTick - 2;
    }
@@ -4799,37 +4739,7 @@ final class BotSupport {
          return patternWebAimPoint(bot, target, f);
       }
 
-      return f.placeRandom ? randomWebAimPoint(bot, target, f) : webAimPoint(bot, target, f);
-   }
-
-   static Vec3d randomWebAimPoint(ServerPlayerEntity bot, ServerPlayerEntity target, PvpBotMod.Fight f) {
-      World level = BotSupport.sw(target);
-      int floorY = target.getBlockPos().getY();
-      double dx = bot.getX() - target.getX();
-      double dz = bot.getZ() - target.getZ();
-      double len = Math.sqrt(dx * dx + dz * dz);
-      if (len < 0.05) {
-         dx = 1.0;
-         dz = 0.0;
-         len = 1.0;
-      }
-
-      double lo = Math.min(PvpBotMod.RANDOMWEB_MINDIST.value, PvpBotMod.RANDOMWEB_MAXDIST.value);
-      double hi = Math.max(PvpBotMod.RANDOMWEB_MINDIST.value, PvpBotMod.RANDOMWEB_MAXDIST.value);
-      double frac = lo + ThreadLocalRandom.current().nextDouble() * (hi - lo);
-      if (ThreadLocalRandom.current().nextBoolean()) {
-         frac = -frac;
-      }
-
-      double px = target.getX() + dx / len * frac;
-      double pz = target.getZ() + dz / len * frac;
-      BlockPos cell = BlockPos.ofFloored(px, floorY, pz);
-      if (level.getBlockState(cell).isAir() && !level.getBlockState(cell.down()).isAir()) {
-         f.placeCell = cell;
-         return new Vec3d(px, floorY, pz);
-      } else {
-         return null;
-      }
+      return webAimPoint(bot, target, f);
    }
 
    static boolean webPlaceStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
@@ -4896,7 +4806,6 @@ final class BotSupport {
    static void endWebPlace(MinecraftServer server, String name, PvpBotMod.Fight f) {
       f.placeStage = 0;
       f.placeHead = false;
-      f.placeRandom = false;
       f.placeMode = 0;
       f.placeRetried = false;
       f.placeCooldown = PvpBotMod.globalTick + 30;
@@ -5844,7 +5753,7 @@ final class BotSupport {
    }
 
    /**
-    * a target that is far off to the side or behind is not locked onto at once: the bot turns toward it at most turnspeed degrees per aim tick.
+    * a target that is far off to the side or behind is not locked onto at once: the bot turns toward it gradually.
     * returns null when the target is already roughly in front.
     */
    /** measures the target's real speed from its position (server-side player velocity is unreliable), smoothed over a few ticks. */
@@ -8268,7 +8177,7 @@ final class Fighting {
                   BotSupport.run(server, "player " + name + " stop");
                   f.reset();
                }
-            } else if (f.phase == PvpBotMod.Phase.COCOON || f.phase == PvpBotMod.Phase.ELYTRA || !BotSupport.webEscape(server, name, f, bot, target)) {
+            } else if (f.phase == PvpBotMod.Phase.COCOON || f.phase == PvpBotMod.Phase.ELYTRA || careOwnsWeb(server, name, f, bot, target) || !BotSupport.webEscape(server, name, f, bot, target)) {
                double dist = bot.distanceTo(target);
                if (bot.isOnGround()) {
                   f.swapRoll = 0;
@@ -8582,28 +8491,6 @@ final class Fighting {
       }
 
       return best;
-   }
-
-   /** flat open ground: nothing solid around the bot at body height, floor under most of a 5x5. */
-   static boolean cryFlat(ServerPlayerEntity bot) {
-      net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
-      BlockPos feet = bot.getBlockPos();
-      int floor = 0;
-      int blocked = 0;
-      for (int dx = -2; dx <= 2; dx++) {
-         for (int dz = -2; dz <= 2; dz++) {
-            BlockPos c = feet.add(dx, 0, dz);
-            if (!w.getBlockState(c).isAir() || !w.getBlockState(c.up()).isAir()) {
-               blocked++;
-            }
-
-            if (cryFloor(w, c)) {
-               floor++;
-            }
-         }
-      }
-
-      return blocked <= 3 && floor >= 16;
    }
 
    /** anchor spot: A two cells ahead (cardinal toward the target), O (obsidian shield) between. Returns {A, O} or null. */
@@ -8932,40 +8819,6 @@ final class Fighting {
       return null;
    }
 
-   static double pearlPitchAt(ServerPlayerEntity bot, double tx, double ty, double tz) {
-      double dx = tx - bot.getX();
-      double dz = tz - bot.getZ();
-      double hd = Math.sqrt(dx * dx + dz * dz);
-      double rel = ty - bot.getEyeY();
-      double best = Double.NaN;
-      double bestErr = 1.0E9;
-      for (double p = -75.0; p <= 15.0; p += 0.5) {
-         double rad = Math.toRadians(p);
-         double vh = Math.cos(rad) * 1.5;
-         double vy = -Math.sin(rad) * 1.5;
-         double h = 0.0;
-         double y = 0.0;
-         for (int t = 0; t < 150; t++) {
-            h += vh;
-            y += vy;
-            vh *= 0.99;
-            vy *= 0.99;
-            vy -= 0.03;
-            if (y <= rel && vy < 0.0) {
-               double err = Math.abs(h - hd);
-               if (err < bestErr) {
-                  bestErr = err;
-                  best = p;
-               }
-
-               break;
-            }
-         }
-      }
-
-      return bestErr <= 2.5 ? best : Double.NaN;
-   }
-
    /** pitch for the current pearl throw: at the crater the anchor made, else at the target. */
    static double cryPearlPitch(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
       return f.cryPoint != null ? pearlPitchClearAt(bot, f.cryPoint.x, f.cryPoint.y, f.cryPoint.z) : pearlPitch(bot, target);
@@ -9132,7 +8985,7 @@ final class Fighting {
       return startPearlEscape(server, name, f, bot, target);
    }
 
-   /** like pearlPitchAt, but the whole flight must be free of solid blocks (so the pearl does not hit the anchor shield or a crater wall). NaN if no arc is clear. */
+   /** the pitch for a pearl throw at this spot, where the whole flight must be free of solid blocks (so the pearl does not hit the anchor shield or a crater wall). NaN if no arc is clear. */
    static double pearlPitchClearAt(ServerPlayerEntity bot, double tx, double ty, double tz) {
       net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
       double dx = tx - bot.getX();
@@ -12907,6 +12760,7 @@ final class Fighting {
       }
 
       if (careHealStep(server, name, f, bot, target, dist, hpNow)
+         || finishShotStep(server, name, f, bot, target, dist)
          || cartDefenseStep(server, name, f, bot, target, dist)
          || wallDefStep(server, name, f, bot, target, dist)
          || lastShotStep(server, name, f, bot, target, dist, hpNow)
@@ -12997,6 +12851,10 @@ final class Fighting {
                   }
 
                   if (refillStep(server, name, f, bot, target, dist)) {
+                     return;
+                  }
+
+                  if (!cryK && finishCritStep(server, name, f, bot, target, dist)) {
                      return;
                   }
 
@@ -13957,23 +13815,13 @@ final class Fighting {
       return String.format(Locale.ROOT, "%.1f", v);
    }
 
-   static boolean careHidden(ServerPlayerEntity bot, ServerPlayerEntity target) {
-      net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
-      net.minecraft.util.math.Vec3d eye = target.getEyePos();
-      for (double hy : new double[]{0.1, 0.9, 1.7}) {
-         net.minecraft.util.math.Vec3d to = new net.minecraft.util.math.Vec3d(bot.getX(), bot.getY() + hy, bot.getZ());
-         net.minecraft.util.hit.HitResult r = w.raycast(new net.minecraft.world.RaycastContext(eye, to, net.minecraft.world.RaycastContext.ShapeType.COLLIDER, net.minecraft.world.RaycastContext.FluidHandling.NONE, bot));
-         if (r.getType() == net.minecraft.util.hit.HitResult.Type.MISS) {
-            return false;
-         }
-      }
-
-      return true;
-   }
-
    static boolean careHealStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist, double hpNow) {
       double last = f.careLast;
       f.careLast = dist;
+      if (dist < last - 0.03 && last < 90.0) {
+         f.careClosingUntil = PvpBotMod.globalTick + 10;
+      }
+
       if (!PvpBotMod.CARE.on() || f.phase != PvpBotMod.Phase.FIGHT || PvpBotMod.globalTick < f.nextCare || PvpBotMod.globalTick < f.nextEatTick) {
          return false;
       }
@@ -13983,10 +13831,19 @@ final class Fighting {
          return false;
       }
 
-      if (dist > PvpBotMod.CARE_RANGE.value || !bot.isOnGround() || BotSupport.inCobweb(bot) || f.fortEat) {
+      if (dist > PvpBotMod.CARE_RANGE.value || !bot.isOnGround() && !BotSupport.inCobweb(bot) || f.fortEat) {
          return false;
       }
 
+      if (PvpBotMod.CARE_APPROACH.on() && dist > 3.0 && PvpBotMod.globalTick >= f.careClosingUntil) {
+         return false;
+      }
+
+      // stuck in a web: only worth it when there is still room for a wall between the two
+      boolean webbed = BotSupport.inCobweb(bot);
+      if (webbed && (dist < CARE_GAP || f.webStage != 0)) {
+         return false;
+      }
 
       double raw = careHitDamage(target) * 1.5;
       double arm = bot.getArmor();
@@ -14002,13 +13859,13 @@ final class Fighting {
 
       boolean solid = wallBlockIndex(bot) >= 0 || findLogIndex(bot) >= 0;
       boolean web = BotSupport.findItemIndex(bot, Items.COBWEB) >= 0;
-      if (!solid && !web) {
+      if (!solid && (!web || webbed)) {
          return false;
       }
 
       f.nextCare = PvpBotMod.globalTick + 100;
       flog(f, "careful heal: triggered at hp " + fmt1(healthOf(bot)) + ", dist " + fmt1(dist));
-      if (dist < 3.5 && startItemEscape(server, name, f, bot, target)) {
+      if (!webbed && dist < 3.5 && startItemEscape(server, name, f, bot, target)) {
          flog(f, "careful heal: escaped with an item");
          return true;
       }
@@ -14023,7 +13880,7 @@ final class Fighting {
       f.careKind.clear();
       f.careIdx = 0;
       f.careSub = 0;
-      f.careExtra = false;
+      f.carePanic = chance(PvpBotMod.CARE_JUMP.value);
       flog(f, "careful heal: low and in danger, running to " + f.careHide + " blocks then hiding");
       return true;
    }
@@ -14036,41 +13893,91 @@ final class Fighting {
       startEat(server, name, f, bot, true);
       if (f.phase == PvpBotMod.Phase.EAT) {
          f.fortEat = true;
+         f.careEating = true;
       }
    }
 
-   static void careAddWall(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, int half) {
+   /** least distance to the target that still leaves room for a wall between the two. */
+   static final double CARE_GAP = 2.4;
+
+   /** careful heal keeps a webbed bot where it is until the wall is up and the food is eaten. */
+   static boolean careOwnsWeb(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target) {
+      if (f.phase != PvpBotMod.Phase.EAT) {
+         f.careEating = false;
+      }
+
+      if (f.phase == PvpBotMod.Phase.CAREHEAL) {
+         return true;
+      }
+
+      if (f.careEating) {
+         // the target got through the wall: the normal web escape takes over again
+         return bot.distanceTo(target) >= 2.0;
+      }
+
+      return f.phase == PvpBotMod.Phase.FIGHT && f.webStage == 0 && BotSupport.inCobweb(bot)
+         && careHealStep(server, name, f, bot, target, bot.distanceTo(target), healthOf(bot));
+   }
+
+   static void careCell(PvpBotMod.Fight f, BlockPos c, int kind) {
+      if (!f.careCells.contains(c)) {
+         f.careCells.add(c);
+         f.careKind.add(kind);
+      }
+   }
+
+   /**
+    * the wall between the bot and the target, 2 wide and 2 tall (kind 0 = block).
+    * Web wall: two cobwebs at feet level (kind 1) with a block on each (kind 2).
+    * A panicking bot adds a third column and a third row.
+    */
+   static void careAddWall(PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, boolean webWall) {
       double dx = target.getX() - bot.getX();
       double dz = target.getZ() - bot.getZ();
       double dl = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
-      double ux = dx / dl;
-      double uz = dz / dl;
-      double px = -uz;
-      double pz = ux;
-      int by = bot.getBlockY();
-      for (int h = 0; h < 3; h++) {
-         for (int k = -half; k <= half; k++) {
-            BlockPos c = BlockPos.ofFloored(bot.getX() + ux * 2.0 + px * k, by + h, bot.getZ() + uz * 2.0 + pz * k);
-            if (!f.careCells.contains(c)) {
-               f.careCells.add(c);
-               f.careKind.add(0);
-            }
-         }
+      double out = dl >= 3.0 ? 2.0 : 1.0;
+      double fx = bot.getX() + dx / dl * out;
+      double fz = bot.getZ() + dz / dl * out;
+      BlockPos front = BlockPos.ofFloored(fx, bot.getBlockY(), fz);
+      // the wall runs across the main direction, widened to the side the line to the target leans to
+      boolean alongZ = Math.abs(dx) >= Math.abs(dz);
+      double frac = alongZ ? fz - Math.floor(fz) : fx - Math.floor(fx);
+      int sign = frac >= 0.5 ? 1 : -1;
+      BlockPos side = alongZ ? front.add(0, 0, sign) : front.add(sign, 0, 0);
+      BlockPos other = alongZ ? front.add(0, 0, -sign) : front.add(-sign, 0, 0);
+      if (webWall) {
+         careCell(f, front, 1);
+         careCell(f, side, 1);
+         careCell(f, front.up(), 2);
+         careCell(f, side.up(), 2);
+      } else {
+         careCell(f, front, 0);
+         careCell(f, side, 0);
+         careCell(f, front.up(), 0);
+         careCell(f, side.up(), 0);
+      }
+
+      if (f.carePanic) {
+         careCell(f, other, 0);
+         careCell(f, other.up(), 0);
+         careCell(f, front.up(2), 0);
+         careCell(f, side.up(2), 0);
+         careCell(f, other.up(2), 0);
       }
    }
 
    static void careHealPhase(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
       int now = PvpBotMod.globalTick;
       net.minecraft.server.world.ServerWorld w = BotSupport.sw(bot);
-      if (!target.isAlive() || BotSupport.inCobweb(bot) || now - f.careStart > 140) {
+      if (!target.isAlive() || now - f.careStart > 140) {
          careHealDone(server, name, f, bot);
          return;
       }
 
       if (f.careStage == 0) {
-         boolean far = dist >= f.careHide || dist >= 2.5 && BotSupport.inCobweb(target);
+         boolean far = dist >= f.careHide || dist >= 2.5 && BotSupport.inCobweb(target) || BotSupport.inCobweb(bot);
          if (far || now - f.careStart > 35) {
-            if (dist < 2.0) {
+            if (dist < CARE_GAP) {
                flog(f, "careful heal: caught, healing right away");
                careHealDone(server, name, f, bot);
                return;
@@ -14079,11 +13986,21 @@ final class Fighting {
             BotSupport.run(server, "player " + name + " stop");
             BotSupport.run(server, "player " + name + " unsprint");
             craftPlanks(bot);
-            if (wallBlockIndex(bot) >= 0) {
-               careAddWall(f, bot, target, 1);
+            boolean solid = wallBlockIndex(bot) >= 0;
+            boolean webWall = false;
+            if (solid && BotSupport.countItem(bot, Items.COBWEB) >= 2 && chance(PvpBotMod.CARE_WEBWALL.value)) {
+               webWall = true;
+               flog(f, "careful heal: web wall (cobwebs with blocks on top)");
             }
 
-            f.careStage = 1;
+            if (solid) {
+               careAddWall(f, bot, target, webWall);
+            }
+
+            f.careWebs = webWall ? 1 : 0;
+            // a web at head level blocks every placement: cut it first
+            f.careStage = BotSupport.headLevelWeb(bot) != null ? 3 : 1;
+            f.careBreakStart = -1;
             f.careIdx = 0;
             f.careSub = 0;
             return;
@@ -14116,6 +14033,33 @@ final class Fighting {
          return;
       }
 
+      if (f.careStage == 3) {
+         BlockPos head = BotSupport.headLevelWeb(bot);
+         if (f.careBreakStart < 0 && head != null) {
+            int ws = BotSupport.findWeaponSlot(bot);
+            if (ws >= 0 && bot.getInventory().getStack(ws).isIn(ItemTags.SWORDS)) {
+               BotSupport.run(server, "player " + name + " hotbar " + (ws + 1));
+               f.weaponSlot = -1;
+               BotSupport.run(server, "player " + name + " look at " + BotSupport.fmt(head.getX() + 0.5) + " " + BotSupport.fmt(head.getY() + 0.5) + " " + BotSupport.fmt(head.getZ() + 0.5));
+               BotSupport.run(server, "player " + name + " attack continuous");
+               f.careBreakStart = now;
+               return;
+            }
+         }
+
+         if (head == null || f.careBreakStart < 0 || now - f.careBreakStart > 25) {
+            BotSupport.run(server, "player " + name + " stop");
+            f.careStage = 1;
+         }
+
+         return;
+      }
+
+      if (f.carePanic && bot.isOnGround()) {
+         // same as holding jump: hop again the moment it lands
+         BotSupport.run(server, "player " + name + " jump once");
+      }
+
       if (f.careStage == 1 || f.careStage == 2) {
          boolean solidStage = f.careStage == 1;
          while (f.careIdx < f.careCells.size()) {
@@ -14131,23 +14075,18 @@ final class Fighting {
 
          if (f.careIdx >= f.careCells.size()) {
             if (solidStage) {
-               if (!f.careExtra && !careHidden(bot, target) && wallBlockIndex(bot) >= 0) {
-                  f.careExtra = true;
-                  careAddWall(f, bot, target, 2);
-                  return;
-               }
-
                f.careStage = 2;
                f.careCells.clear();
                f.careKind.clear();
                f.careIdx = 0;
                f.careSub = 0;
-               if (PvpBotMod.CARE_WEB.on() && BotSupport.findItemIndex(bot, Items.COBWEB) >= 0) {
+               if (PvpBotMod.CARE_WEB.on() && f.careWebs == 0 && BotSupport.findItemIndex(bot, Items.COBWEB) >= 0) {
                   double dx = target.getX() - bot.getX();
                   double dz = target.getZ() - bot.getZ();
                   double dl = Math.max(0.1, Math.sqrt(dx * dx + dz * dz));
-                  BlockPos a = BlockPos.ofFloored(bot.getX() + dx / dl * 1.3, bot.getBlockY(), bot.getZ() + dz / dl * 1.3);
-                  if (!a.equals(bot.getBlockPos())) {
+                  double out = dl >= 3.0 ? 3.0 : 2.0;
+                  BlockPos a = BlockPos.ofFloored(bot.getX() + dx / dl * out, bot.getBlockY(), bot.getZ() + dz / dl * out);
+                  if (dl >= out + 0.8 && !a.equals(bot.getBlockPos())) {
                      f.careCells.add(a);
                      f.careKind.add(1);
                      if (wallBlockIndex(bot) >= 0) {
@@ -14183,6 +14122,128 @@ final class Fighting {
             f.careSub = 0;
          }
       }
+   }
+
+   // ---- finishing a nearly dead target
+
+   /**
+    * the target is low: hold jump and crit every swing, hitting from up to full reach while keeping
+    * about 2 to 2.5 blocks. True while it owns the movement and the swing.
+    */
+   static boolean finishCritStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      ItemStack held = bot.getMainHandStack();
+      if (!PvpBotMod.FINISH_CRIT.on() || healthOf(target) > PvpBotMod.FINISH_HEARTS.value * 2.0 || dist > 5.0
+         || Math.abs(target.getY() - bot.getY()) > 1.5 || BotSupport.inCobweb(bot) || bot.isTouchingWater() || f.bsActive
+         || !held.isIn(ItemTags.SWORDS) && !held.isIn(ItemTags.AXES) || target.isBlocking() || !bot.canSee(target)
+         || !critJumpOk(f, bot)) {
+         return false;
+      }
+
+      if (f.blocking) {
+         BotSupport.run(server, "player " + name + " use");
+         f.blocking = false;
+         f.threatHold = false;
+      }
+
+      if (f.hmStage != 0) {
+         endHitMove(server, name, f);
+      }
+
+      if (f.strafeDir != 0) {
+         stopStrafe(server, name, f);
+      }
+
+      f.hopping = false;
+      f.paused = false;
+      f.crit = false;
+      f.attackTick = -1;
+      maybeAim(server, name, f, bot, target);
+
+      double gap = Math.hypot(target.getX() - bot.getX(), target.getZ() - bot.getZ());
+      int want = gap > 2.3 ? 1 : 0;
+      if (want != f.keepMode || !f.started) {
+         f.keepMode = want;
+         f.started = true;
+         BotSupport.run(server, "player " + name + " move");
+         if (want > 0) {
+            BotSupport.run(server, "player " + name + " move forward");
+         }
+      }
+
+      // a sprinting hit never crits
+      f.sprintHoldUntil = PvpBotMod.globalTick + 3;
+      if (bot.isSprinting()) {
+         BotSupport.run(server, "player " + name + " unsprint");
+         bot.setSprinting(false);
+      }
+
+      if (bot.isOnGround()) {
+         if (dist <= 4.0) {
+            BotSupport.run(server, "player " + name + " jump once");
+         }
+      } else if (bot.getVelocity().y < 0.0 && bot.getAttackCooldownProgress(0.5F) >= 0.95F
+         && PvpBotMod.globalTick >= f.flinchUntil && BotSupport.reachDistance(bot, target) <= BotSupport.meleeReach()) {
+         doAttack(server, name, f, target);
+         f.attackTick = -1;
+      }
+
+      return true;
+   }
+
+   /** a nearly dead target is getting away or healing: put an arrow into it. */
+   static boolean finishShotStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      if (!PvpBotMod.FINISH_SHOT.on() || now < f.finishShotNext || f.phase != PvpBotMod.Phase.FIGHT) {
+         return false;
+      }
+
+      if (healthOf(target) > PvpBotMod.FINISH_SHOT_HEARTS.value * 2.0 || dist < 4.0 || dist > 40.0
+         || f.runTicks < 4 && !targetHealing(target)) {
+         return false;
+      }
+
+      if (BotSupport.inCobweb(bot) || f.pathActive || target.isBlocking() || !bot.canSee(target)) {
+         return false;
+      }
+
+      int slot = -1;
+      int kind = 1;
+      int stage = 2;
+      int cx = findChargedCrossbow(bot);
+      if (cx >= 0) {
+         slot = BotSupport.toHotbar(bot, cx, BotSupport.findWeaponSlot(bot));
+      } else if (BotSupport.findItemIndex(bot, Items.ARROW) >= 0) {
+         int idx = BotSupport.findItemIndex(bot, Items.BOW);
+         kind = 0;
+         if (idx < 0 && dist >= 8.0) {
+            idx = findUnloadedCrossbow(bot);
+            kind = 1;
+         }
+
+         if (idx >= 0) {
+            slot = BotSupport.toHotbar(bot, idx, BotSupport.findWeaponSlot(bot));
+            stage = 0;
+         }
+      }
+
+      if (slot < 0) {
+         f.finishShotNext = now + 20;
+         return false;
+      }
+
+      f.finishShotNext = now + 60;
+      BotSupport.run(server, "player " + name + " stop");
+      BotSupport.run(server, "player " + name + " unsprint");
+      clearFightFlags(f);
+      BotSupport.run(server, "player " + name + " hotbar " + (slot + 1));
+      f.weaponSlot = -1;
+      f.phase = PvpBotMod.Phase.RANGED;
+      f.rangedKind = kind;
+      f.lastShot = true;
+      f.rangedStage = stage;
+      f.rangedStart = now;
+      flog(f, "finishing shot: " + (kind == 1 ? "crossbow" : "bow") + " at a retreating target");
+      return true;
    }
 
    // ---- crossbow preload for the X-cart (uses quick charge)
@@ -19893,44 +19954,6 @@ final class Fighting {
       return pfClear(w, x, y, z) && pfFloor(w, x, y - 1, z);
    }
 
-   static boolean pfStepLikeFloor(World w, int x, int y, int z) {
-      BlockState state = w.getBlockState(new BlockPos(x, y, z));
-      return state.getBlock() instanceof net.minecraft.block.StairsBlock
-         || state.getBlock() instanceof net.minecraft.block.SlabBlock;
-   }
-
-   /** True when the next few path edges form a staircase/step sequence. */
-   static boolean pfStaircaseAhead(World w, List<BlockPos> path, int idx) {
-      if (path == null || path.isEmpty()) {
-         return false;
-      }
-
-      int end = Math.min(path.size() - 1, idx + 4);
-      int consecutiveRises = 0;
-      for (int i = Math.max(0, idx - 1); i <= end; i++) {
-         BlockPos p = path.get(i);
-         if (pfStepLikeFloor(w, p.getX(), p.getY() - 1, p.getZ())) {
-            return true;
-         }
-
-         if (i < end) {
-            BlockPos n = path.get(i + 1);
-            boolean horizontalMove = n.getX() != p.getX() || n.getZ() != p.getZ();
-            int dy = n.getY() - p.getY();
-            if (horizontalMove && dy > 0) {
-               consecutiveRises++;
-               if (consecutiveRises >= 2) {
-                  return true;
-               }
-            } else if (dy <= 0) {
-               consecutiveRises = 0;
-            }
-         }
-      }
-
-      return false;
-   }
-
    /**
     * Checks the immediate path segments and one segment beyond them. A route is
     * considered one-block-wide when neither perpendicular side has a walkable
@@ -22380,11 +22403,6 @@ final class Gui {
       player.openHandledScreen(new SimpleNamedScreenHandlerFactory((syncId, inv, p) -> new Gui.GuiMenu(syncId), Text.literal("PvpBot Settings")));
    }
 
-   static void openSettings(ServerPlayerEntity player) {
-      final int start = pageIndex(settingPages().isEmpty() ? HUB_PAGE : settingPages().get(0));
-      player.openHandledScreen(new SimpleNamedScreenHandlerFactory((syncId, inv, p) -> new Gui.GuiMenu(syncId, start), Text.literal("PvpBot Settings")));
-   }
-
    static void openArena(ServerPlayerEntity player) {
       final int start = Math.max(0, pageNames().indexOf(ARENA_PAGE));
       player.openHandledScreen(new SimpleNamedScreenHandlerFactory((syncId, inv, p) -> new Gui.GuiMenu(syncId, start), Text.literal("PvpBot Crowd")));
@@ -22461,9 +22479,7 @@ final class Gui {
          "mirrorpunish",
          "alwayscrit",
          "alwayscritdist",
-         "alwayscritchance",
-         "alwayscritspeed",
-         "turnspeed"
+         "alwayscritchance"
       );
       cat("Tournament", "tourtime", "tourfreeze", "tourbreak");
       cat("Crowd & Ladder", "arenacount", "crowdradius", "crowdchat", "arguechance", "arenagap", "arenaring", "specjump", "specswing", "speccheer", "cheerseconds", "arenabreak", "titleseconds");
@@ -22540,10 +22556,6 @@ final class Gui {
          "webtrapchance",
          "webtraphearts",
          "webtrapcount",
-         "randomwebchance",
-         "randomwebmindist",
-         "randomwebmaxdist",
-         "randomwebcooldown",
          "predictwebchance",
          "predictwebcooldown"
       );
@@ -22551,7 +22563,6 @@ final class Gui {
          "Potions & Items",
          "potions",
          "potionhearts",
-         "potionhearts2",
          "potiondelay",
          "totem",
          "totemhearts",
@@ -22585,13 +22596,13 @@ final class Gui {
       cat("Mace Pressure", "macefinishaggro", "macefinishhearts", "macetotem", "maceretry", "maceretrymax", "macechaingap", "macepressure", "macepressurerange", "webmace", "macekeepdist", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax", "divelead");
       cat("Opening", "opening", "openingdist", "openwait", "openwebchance", "openwebcount");
       cat("Logic", "logic", "botgap", "botgaptol", "botrange", "botaimlow", "botaimhigh", "botstrafe", "botsprintreset", "botcritback", "botbait", "botbaithearts", "botbaithits", "botbaitticks", "botsemi", "botsemihits", "botsemimin", "botsemimax", "botsemiretrymin", "botsemiretrymax", "botsemigap", "botselfpredict");
-      cat("Potions & Items", "refill", "refillradius", "refillabort", "refillticks", "care", "caredista", "caredistb", "carerange", "caredanger", "caremax", "careweb");
+      cat("Potions & Items", "refill", "refillradius", "refillabort", "refillticks", "care", "caredista", "caredistb", "carerange", "caredanger", "caremax", "careweb", "careapproach", "carewebwall", "carejump", "finishcrit", "finishhearts", "finishshot", "finishshothearts");
       catIcon("Logic", Items.COMPARATOR);
-      cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds", "humanflick", "humantrack", "humantrackspeed", "humanflickerr");
+      cat("Human", "aimbody", "reachedge", "reachedgedist", "preaim", "kblead", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "panichearts", "panichopchance", "confidence", "confidencestrength", "aimvary", "aimvarymin", "aimvarymax", "aimvarychance", "aimvaryseconds", "humanflick", "humantrack", "humantrackspeed", "humanflickerr");
       cat("Eating", "mirrorheal", "mirrorfightdist", "healpressure", "healpressureweb", "healpressureback");
       cat("Sword Tech", "jrhit", "jrhitchance", "jrhitlate", "combojr", "combojrmin", "combojrmax", "combojrgap", "combojrchance", "ccstrafe", "ccstrafechance", "ccstrafemin", "ccstrafemax", "ccswitchmin", "ccswitchmax");
       cat("Eating", "knockeat", "knockeatchance", "knockeatmin", "knockeatmax", "cocoonmindist");
-      cat("Combat", "webhop", "webhopdist", "webhopmom", "reachcenter", "reachvary", "reachlag", "lastshot", "lastshothp", "headwebbreak", "webexpectshield", "speednojump", "speedhitsmin", "speedhitsmax");
+      cat("Combat", "webhop", "webhopdist", "webhopmom", "reachcenter", "reachvary", "reachlag", "lastshot", "lastshothp", "headwebbreak", "webexpectshield", "speednojump");
       cat("Combat", "combostrafe", "combochance", "combohits", "firstkbchance", "hitwebpattern", "keepvarychance", "keepvarymin", "backstab", "backstabchance", "backstabmin", "backstabmax", "backstabside", "backstabcooldown", "reachtrim", "critcircle", "closeaim", "critguard", "critguardhits", "critguardmin", "critguardmax");
       cat("Restock", "restock", "restockdist", "restockbelow", "restockdurability", "restockcooldown", "restockwebs");
       cat("Ranged", "rangedchance", "rangedmin", "rangedmax", "rangedcooldown");
@@ -22603,7 +22614,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "potsafe", "sidehitchance", "sidehitmin", "sidehitmax", "sidehitreturn", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "potiontwo", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapmin", "stapmax", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "potiontwo", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
@@ -22653,16 +22664,16 @@ final class Gui {
          "stunslam",
          "maceaware"
       );
-      icon(Items.GOLDEN_SWORD, "backawaychance", "backawayticks", "alwayscrit", "alwayscritdist", "alwayscritspeed", "alwayscritchance");
+      icon(Items.GOLDEN_SWORD, "backawaychance", "backawayticks", "alwayscrit", "alwayscritdist", "alwayscritchance");
       icon(Items.COBWEB, "wallwebchance", "wallwebdist", "wallwebcooldown");
-      icon(Items.ENDER_EYE, "turnspeed", "flickturns", "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag", "surprisechance", "surprisedelaymin", "surprisedelaymax");
+      icon(Items.ENDER_EYE, "aimfast", "aimfaststart", "aimfastmax", "aimadapt", "tracklag");
       icon(Items.GOLDEN_APPLE, "panichearts", "panichopchance");
       icon(Items.NETHER_STAR, "confidence", "confidencestrength");
       icon(Items.CROSSBOW, "xcartpreload", "xcartchance");
       icon(Items.ENDER_PEARL, "pearlcartchance");
       icon(Items.OAK_PLANKS, "walldef", "walldefchance");
       icon(Items.COBWEB, "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks");
-      icon(Items.IRON_SWORD, "wtap", "wtapchance", "wtapmin", "wtapmax", "stap", "stapknock", "stapmin", "stapmax", "stapcritmin", "stapcritmax", "stapmix", "critmisslock", "kbhold", "kbholdticks");
+      icon(Items.IRON_SWORD, "wtap", "wtapchance", "wtapmin", "wtapmax", "stap", "stapmin", "stapmax", "critmisslock", "kbhold", "kbholdticks");
       icon(Items.TNT_MINECART, "tntcartneutral", "cartdefense", "cartdefensedist", "cartbreakchance", "cartdefensedelay", "cartdefensedelaymax", "cartdefensemiss");
       icon(Items.COBWEB, "openwebchance", "openwebcount");
       icon(Items.SPYGLASS, "openingdist", "restockdist");
@@ -22696,13 +22707,9 @@ final class Gui {
          "webtrapchance",
          "webtraphearts",
          "webtrapcount",
-         "randomwebchance",
-         "randomwebmindist",
-         "randomwebmaxdist",
-         "randomwebcooldown",
          "escapewebchance"
       );
-      icon(Items.SPLASH_POTION, "potionhearts", "potionhearts2", "potiondelay");
+      icon(Items.SPLASH_POTION, "potionhearts", "potiondelay");
       icon(Items.TOTEM_OF_UNDYING, "totemhearts");
       icon(Items.EXPERIENCE_BOTTLE, "expbottlethreshold");
       icon(Items.ANVIL, "durabilitythreshold");
@@ -22713,7 +22720,7 @@ final class Gui {
       icon(Items.WHITE_BANNER, "tactics", "tacgang", "tachelp", "tacbalance", "focuschance", "focusmin", "focusmax");
       icon(Items.NAME_TAG, "taunts");
       icon(Items.WIND_CHARGE, "windclimb", "windclimbheight", "windmacechance", "windmacehearts", "windmacecooldown", "windjumpdelay");
-      icon(Items.MACE, "macefear", "macefearchance", "macefearrun", "macefearradius", "fallshieldchance");
+      icon(Items.MACE, "macefear", "macefearrun", "macefearradius");
       icon(Items.MACE, "maceretry", "maceretrymax", "macechaingap", "macepressure", "maceaimerror", "macemistake", "windjumplatechance", "windjumplatemax");
       icon(Items.BREEZE_ROD, "windcounter", "windcounterchance", "windcounterrange", "windcountercooldown");
       icon(Items.MAP, "pathwiden", "pathdeadmem", "pathcloserange", "pathdelay", "gotonodes", "gotobudget");
@@ -23625,48 +23632,6 @@ final class Tiers {
       return a != null ? a : o.value;
    }
 
-   static void applyOverrides(Map<PvpBotMod.Opt, Double> m, Map<String, Double> ov, java.util.Set<PvpBotMod.Opt> only) {
-      if (ov == null) {
-         return;
-      }
-
-      for (Entry<String, Double> e : ov.entrySet()) {
-         PvpBotMod.Opt o = PvpBotMod.OPTS.get(e.getKey());
-         if (o != null && (only == null || only.contains(o))) {
-            m.put(o, clampOpt(o, e.getValue()));
-         }
-      }
-   }
-
-   /** parses a typed value for an option: on/off, a choice name or a number. Returns null when it does not fit. */
-   static Double parseOptValue(PvpBotMod.Opt o, String raw) {
-      String r = raw.trim().toLowerCase(Locale.ROOT);
-      if (o.choices != null) {
-         for (int i = 0; i < o.choices.length; i++) {
-            if (o.choices[i].equalsIgnoreCase(r)) {
-               return (double)i;
-            }
-         }
-      }
-
-      if (o.bool) {
-         if (r.equals("on") || r.equals("true") || r.equals("yes") || r.equals("1")) {
-            return 1.0;
-         }
-
-         if (r.equals("off") || r.equals("false") || r.equals("no") || r.equals("0")) {
-            return 0.0;
-         }
-      }
-
-      try {
-         double v = Double.parseDouble(r);
-         return v < o.min || v > o.max ? null : v;
-      } catch (NumberFormatException e) {
-         return null;
-      }
-   }
-
    // ------------------------------------------------------------------ applying tiers
 
    private static void put(Map<PvpBotMod.Opt, Double> m, PvpBotMod.Opt o, double v, boolean whole) {
@@ -23831,7 +23796,6 @@ final class Tiers {
             ex(m, PvpBotMod.HITSESC_ESCAPECHANCE, 10, 70, q);
             ex(m, PvpBotMod.COCOON_HEARTS, 2, 5, q);
             ex(m, PvpBotMod.COCOON_CRIT_CHANCE, 10, 80, q);
-            ex(m, PvpBotMod.POTION_HEARTS2, 2, 5, q);
             ex(m, PvpBotMod.WEB_CRIT, 0, 1, q);
             ex(m, PvpBotMod.HIT_WEB, 5, 55, q);
             ex(m, PvpBotMod.HIT_LAVA, 2, 25, q);
@@ -24225,60 +24189,6 @@ final class Tiers {
 
    static final SuggestionProvider<ServerCommandSource> OPT_SUGGEST = (ctx, builder) -> CommandSource.suggestMatching(new ArrayList<>(PvpBotMod.OPTS.keySet()), builder);
    static final SuggestionProvider<ServerCommandSource> CFG_TIER_SUGGEST = (ctx, builder) -> CommandSource.suggestMatching(Arrays.asList(TIER_NAMES), builder);
-
-   static int cfgCmd(CommandContext<ServerCommandSource> ctx, String tierRaw, String optRaw, String valueRaw) {
-      ServerCommandSource src = ctx.getSource();
-      int tier = parseTier(tierRaw);
-      if (tier < 0) {
-         src.sendError(Text.literal("Unknown tier. Use LT5 HT5 LT4 HT4 LT3 HT3 LT2 HT2 LT1 HT1."));
-         return 0;
-      }
-
-      if (optRaw == null) {
-         StringBuilder sb = new StringBuilder(TIER_NAMES[tier] + " custom settings (" + overrideCount(tier) + "): ");
-         Map<String, Double> m = OVERRIDES.get(tier);
-         if (m == null) {
-            sb.append("none, it uses its own automatic values");
-         } else {
-            for (Entry<String, Double> e : m.entrySet()) {
-               PvpBotMod.Opt o = PvpBotMod.OPTS.get(e.getKey());
-               sb.append(e.getKey()).append("=").append(o == null ? e.getValue() : o.format(e.getValue())).append("  ");
-            }
-         }
-
-         String text = sb.toString();
-         src.sendFeedback(() -> Text.literal(text), false);
-         return 1;
-      }
-
-      if (optRaw.equalsIgnoreCase("reset") && valueRaw == null) {
-         clearOverrides(tier);
-         src.sendFeedback(() -> Text.literal(TIER_NAMES[tier] + ": all custom settings removed, it uses its own automatic values again."), true);
-         return 1;
-      }
-
-      PvpBotMod.Opt o = PvpBotMod.OPTS.get(optRaw.toLowerCase(Locale.ROOT));
-      if (o == null) {
-         src.sendError(Text.literal("Unknown setting: " + optRaw));
-         return 0;
-      }
-
-      if (valueRaw == null || valueRaw.equalsIgnoreCase("reset") || valueRaw.equalsIgnoreCase("auto")) {
-         setOverride(tier, o, null);
-         src.sendFeedback(() -> Text.literal(TIER_NAMES[tier] + " / " + o.cmd + ": back to the tier's own value."), true);
-         return 1;
-      }
-
-      Double v = parseOptValue(o, valueRaw);
-      if (v == null) {
-         src.sendError(Text.literal("That value does not fit " + o.cmd + " (range " + o.format(o.min) + " to " + o.format(o.max) + ")."));
-         return 0;
-      }
-
-      setOverride(tier, o, v);
-      src.sendFeedback(() -> Text.literal(TIER_NAMES[tier] + " / " + o.cmd + " = " + o.format(clampOpt(o, v)) + " (custom)"), true);
-      return 1;
-   }
 
    static int tierCmd(CommandContext<ServerCommandSource> ctx, String bot, String kitRaw, String tierRaw) {
       ServerCommandSource src = ctx.getSource();
@@ -29650,10 +29560,6 @@ final class Replay {
    }
 
    static Recorder cur;
-
-   static boolean recording() {
-      return cur != null;
-   }
 
    static String start(MinecraftServer server, String starter, String only, boolean auto) {
       if (cur != null) {
