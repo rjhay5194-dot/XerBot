@@ -468,11 +468,10 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt DOUBLE_CRIT = opt("doublecrit", "comboed_double_crit", 1.0, 0.0, 1.0, true, "when comboed (2 hits taken in a row) the bot answers with two jump crits");
    static final PvpBotMod.Opt CHASE_CRIT = opt("spamcrit", "spam_crit_run_or_heal", 1.0, 0.0, 1.0, true, "spam jump crits while the target runs away or eats or drinks");
    static final PvpBotMod.Opt WALL_PRESSURE = opt("wallpressure", "wall_pin_pressure", 1.0, 0.0, 1.0, true, "against a target pinned to a wall the bot only S-taps: no W-tap, no side step, no crit jump");
-   static final PvpBotMod.Opt KEEP_GAP = opt("keepgap", "keep_gap_blocks", 0.1, 0.0, 2.0, false, "with keeponlyweb on: the bot lets go of forward when the space between it and the target is this many blocks");
+   static final PvpBotMod.Opt KEEP_GAP = opt("keepgap", "keep_gap_blocks", 0.1, 0.0, 2.0, false, "against a target in a web: the bot lets go of forward when the space between it and the target is this many blocks");
    static final PvpBotMod.Opt COMBO_NO_SHIELD = opt("combonoshield", "combo_no_shield", 1.0, 0.0, 1.0, true, "the bot does not raise its shield while it is comboing its target (it still blocks a diving mace)");
    static final PvpBotMod.Opt MISS_STRAFE = opt("missstrafe", "miss_strafe", 2.0, 0.0, 6.0, false, "the bot does not strafe until it has missed this many hits since it started this approach (0 = strafe any time)");
    static final PvpBotMod.Opt SPEED_STRAFE = opt("speedstrafe", "speed_strafe_hold", 50.0, 20.0, 100.0, false, "with a Speed effect, each strafe key is held for this percent of the normal ticks (100 = no change)");
-   static final PvpBotMod.Opt KEEP_ONLY_WEB = opt("keeponlyweb", "keep_distance_only_web", 1.0, 0.0, 1.0, true, "stay on the target: keep a distance (and back away after hits) only while the target is stuck in a web");
    static final PvpBotMod.Opt CALM_HEAL = opt("calmheal", "calm_heal", 1.0, 0.0, 1.0, true, "calm healing: eat while facing the target, backing up and strafing without jumping; no panic running; one golden apple unless health is still critical");
    static final PvpBotMod.Opt HEAL_LEAD_FLOOR = opt("healleadfloor", "heal_lead_floor_hearts", 3.0, 0.0, 10.0, false, "calm healing: above this many hearts the bot does not heal while it has more health than the target or still has regeneration");
    static final PvpBotMod.Opt TRAP = opt("trapcombo", "trap_combo_chance", 35.0, 0.0, 100.0, false, "percent chance that a wall web becomes the trap combo: head web, planks around it, then crouching crits");
@@ -627,6 +626,18 @@ public class PvpBotMod implements ModInitializer {
    static final PvpBotMod.Opt TRAIN_BOTRADIUS = opt("trainbotradius", "train_bot_radius", 5.0, 2.0, 8.0, false, "aim trainer tracking bot: distance the bot keeps while circling you");
    static final PvpBotMod.Opt TRAIN_BOTSWITCH = opt("trainbotswitch", "train_bot_switch_seconds", 1.5, 0.3, 5.0, false, "aim trainer tracking bot: average seconds before it switches strafe direction");
    static final PvpBotMod.Opt TRAIN_BOTJUMP = opt("trainbotjump", "train_bot_jump_chance", 15.0, 0.0, 100.0, false, "aim trainer tracking bot: percent chance every half second that the bot jumps");
+   static final PvpBotMod.Opt SPREE_ON = opt("critspree", "crit_spree", 1.0, 0.0, 1.0, true, "crit spree: after landing a knockback the bot strafes sideways at critspreedist and lands 1 to critspreemax crits in a row");
+   static final PvpBotMod.Opt SPREE_MAX = opt("critspreemax", "crit_spree_max", 3.0, 1.0, 6.0, false, "most crits in one spree (each spree rolls 1 to this)");
+   static final PvpBotMod.Opt SPREE_KB = opt("critspreekb", "crit_spree_kb_chance", 100.0, 0.0, 100.0, false, "percent of landed hits that knock the target back and start a crit spree");
+   static final PvpBotMod.Opt SPREE_DIST = opt("critspreedist", "crit_spree_distance", 2.9, 1.5, 4.0, false, "blocks of distance the bot keeps from the target while it goes for crits");
+   static final PvpBotMod.Opt SPREE_STOP = opt("critspreestop", "crit_spree_stop_distance", 2.0, 0.5, 3.0, false, "no more spree crits once the target is this close (2 = normal fighting takes over)");
+   static final PvpBotMod.Opt SPREE_STRAFE = opt("critspreestrafe", "crit_spree_strafe", 1.0, 0.0, 1.0, true, "strafe left or right while preparing a spree crit jump");
+   static final PvpBotMod.Opt TOOCLOSE = opt("crittooclose", "crit_too_close", 1.0, 0.3, 2.0, false, "closer than this to the target counts as too close: the bot spams crits or backs away sideways");
+   static final PvpBotMod.Opt TOOCLOSE_SPAM = opt("closespamchance", "close_spam_chance", 50.0, 0.0, 100.0, false, "too close: percent chance to spam crits until knocked away (otherwise it backs away sideways)");
+   static final PvpBotMod.Opt TOOCLOSE_BACK = opt("closebackdist", "close_back_distance", 2.0, 1.2, 4.0, false, "too close, backing away: distance at which the bot goes back to normal fighting");
+   static final PvpBotMod.Opt MANYCRITS_HITS = opt("critsmanyhits", "crits_many_hits", 3.0, 2.0, 8.0, false, "crits taken within critsmanyseconds that make the bot answer with more crit sprees");
+   static final PvpBotMod.Opt MANYCRITS_SECONDS = opt("critsmanyseconds", "crits_many_seconds", 10.0, 3.0, 60.0, false, "window for counting crits taken");
+   static final PvpBotMod.Opt MANYCRITS_BONUS = opt("critsmanybonus", "crits_many_bonus", 2.0, 0.0, 5.0, false, "extra crits per spree while the target is landing many crits on the bot");
    static final PvpBotMod.Opt PRACTICE_FREEZE = opt("practicefreeze", "practice_freeze", 3.0, 1.0, 15.0, false, "/pvpbot practice: seconds the bot is frozen before each round starts");
    static final PvpBotMod.Opt CRYSTAL_NOHEAL = opt("crystalnoheal", "crystal_no_heal", 1.0, 0.0, 1.0, true, "a crystal bot does not eat / retreat on low health (it has totems) unless it is vulnerable: stuck re-equipping a totem under crystal spam, out of totems or being crystal-spammed");
    static final PvpBotMod.Opt CRYSTAL_HUNGER = opt("crystalhunger", "crystal_hunger", 4.0, 1.0, 10.0, false, "a crystal bot heals when its food level is at or below this (4 = the last 2 hunger bars). While it keeps overwhelming the target it fights on and only pearls away to heal once it loses the upper hand");
@@ -3128,6 +3139,23 @@ public class PvpBotMod implements ModInitializer {
       int mirrorFight;
       int circleDir;
       int critGuardCount;
+      boolean spreeOn;
+      boolean spreeSpam;
+      int spreeLeft;
+      int spreeUntil;
+      int spreeNext;
+      int spreeSeenLand;
+      int spreeSide;
+      int spreeLast;
+      int spreeJumpTick;
+      String spreeCmd = "";
+      int closeMode;
+      int closeStart;
+      int closeNext;
+      float closeYaw;
+      boolean closeFlipped;
+      int critTakenN;
+      int critTakenStart;
       boolean bsActive;
       int bsLeft;
       int bsNextRoll;
@@ -3359,6 +3387,11 @@ public class PvpBotMod implements ModInitializer {
          this.pushCrit = false;
          this.chainHits = 0;
          this.forceCrit = false;
+         this.spreeOn = false;
+         this.spreeSpam = false;
+         this.spreeLeft = 0;
+         this.spreeCmd = "";
+         this.closeMode = 0;
          this.targetRunning = false;
          this.punishLeft = 0;
          this.runTicks = 0;
@@ -11987,7 +12020,7 @@ final class Fighting {
          double uz = target.getZ() - bot.getZ();
          double ul = Math.max(0.1, Math.sqrt(ux * ux + uz * uz));
          boolean safeBehind = !BotSupport.hazardAt(BotSupport.sw(bot), bot.getX() - ux / ul * 1.4, bot.getY(), bot.getZ() - uz / ul * 1.4);
-         if (safeBehind && (!PvpBotMod.KEEP_ONLY_WEB.on() || BotSupport.inCobweb(target)) && dist < range - 0.5 && chance(PvpBotMod.SNAP_STRAFE_BACK.value)) {
+         if (safeBehind && BotSupport.inCobweb(target) && dist < range - 0.5 && chance(PvpBotMod.SNAP_STRAFE_BACK.value)) {
             // a short backward step before it goes forward again on the next side
             BotSupport.run(server, "player " + name + " unsprint");
             BotSupport.run(server, "player " + name + " move backward");
@@ -12629,6 +12662,9 @@ final class Fighting {
             && !target.isSprinting();
          if (bot.getAttacker() == target) {
             noteHitTaken(f, critHit);
+            if (critHit) {
+               noteCritTaken(f);
+            }
             if (PvpBotMod.JR_HIT.on() && dist <= 5.5 && bot.isOnGround() && f.jrHitTick < 0 && chance(PvpBotMod.JR_HIT_CHANCE.value)) {
                int jrLate = Math.max(0, PvpBotMod.JR_HIT_LATE.asInt());
                f.jrHitTick = PvpBotMod.globalTick + (jrLate <= 0 ? 0 : ThreadLocalRandom.current().nextInt(jrLate + 1));
@@ -12919,6 +12955,10 @@ final class Fighting {
                      return;
                   }
 
+                  if (!cryK && spreeStep(server, name, f, bot, target, dist)) {
+                     return;
+                  }
+
                   if (botStyleStep(server, name, f, bot, target, dist)) {
                      return;
                   }
@@ -13043,7 +13083,7 @@ final class Fighting {
                      if (!tapped
                         && !f.edgeHold
                         && !f.wallArmed
-                        && (!PvpBotMod.KEEP_ONLY_WEB.on() || BotSupport.inCobweb(target))
+                        && BotSupport.inCobweb(target)
                         && PvpBotMod.BACKAWAY_CHANCE.value > 0.0
                         && ThreadLocalRandom.current().nextDouble() * 100.0 < PvpBotMod.BACKAWAY_CHANCE.value / confFactor(f)) {
                         runBackAway(server, name, f, edgeBehind);
@@ -13093,14 +13133,14 @@ final class Fighting {
                         }
 
                         double effectiveKeep = !vulnerable && !archer && !f.bsActive && !f.crit && (f.comboLeft > 0 || !PvpBotMod.COMBO.on()) ? keepRolled(f) : PvpBotMod.PRESSURE_KEEP_DIST.value;
-                        if (PvpBotMod.KEEP_ONLY_WEB.on()) {
+                        {
                            // spacing only against a target stuck in a web (never farther than melee reach)
                            effectiveKeep = BotSupport.inCobweb(target) && !f.bsActive && !f.crit ? Math.min(3.0, keepRolled(f)) : 0.0;
                         }
 
                         if (tapActive) {
                            // a tap owns forward/backward for these ticks
-                        } else if (PvpBotMod.KEEP_ONLY_WEB.on() && !BotSupport.inCobweb(target) && !f.bsActive) {
+                        } else if (!BotSupport.inCobweb(target) && !f.bsActive) {
                            if (!f.hopping && !f.crit && PvpBotMod.globalTick >= f.kbHoldUntil) {
                               double gap = Math.hypot(target.getX() - bot.getX(), target.getZ() - bot.getZ()) - 0.6;
                               // a little slack before pressing forward again, so the key does not flicker
@@ -14287,6 +14327,230 @@ final class Fighting {
     * the target is low: hold jump and crit every swing, hitting from up to full reach while keeping
     * about 2 to 2.5 blocks. True while it owns the movement and the swing.
     */
+   static void noteCritTaken(PvpBotMod.Fight f) {
+      int now = PvpBotMod.globalTick;
+      if (now - f.critTakenStart > PvpBotMod.MANYCRITS_SECONDS.asInt() * 20) {
+         f.critTakenStart = now;
+         f.critTakenN = 0;
+      }
+
+      f.critTakenN++;
+   }
+
+   static boolean manyCritsTaken(PvpBotMod.Fight f) {
+      return f.critTakenN >= PvpBotMod.MANYCRITS_HITS.asInt() && PvpBotMod.globalTick - f.critTakenStart <= PvpBotMod.MANYCRITS_SECONDS.asInt() * 20;
+   }
+
+   static void endSpree(MinecraftServer server, String name, PvpBotMod.Fight f, int cooldown) {
+      boolean moving = f.spreeOn || f.closeMode != 0;
+      f.spreeOn = false;
+      f.spreeSpam = false;
+      f.spreeLeft = 0;
+      f.closeMode = 0;
+      f.spreeCmd = "";
+      f.spreeNext = PvpBotMod.globalTick + cooldown;
+      if (moving) {
+         stopStrafe(server, name, f);
+         f.keepMode = -2;
+      }
+   }
+
+   /**
+    * crit spree and the too-close rule. Too close (under crittooclose): either spam crits until knocked away, or back away sideways to
+    * closebackdist. After a landed knockback (or while the target lands many crits) the bot holds critspreedist, strafes and lands 1 to
+    * critspreemax crits; it stops once the target is critspreestop close. Returns true while it owns the tick.
+    */
+   static boolean spreeStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
+      int now = PvpBotMod.globalTick;
+      ItemStack held = bot.getMainHandStack();
+      boolean blocked = !PvpBotMod.SPREE_ON.on() || PvpBotMod.CRIT_CHANCE.value <= 0.0
+         || !held.isIn(ItemTags.SWORDS) && !held.isIn(ItemTags.AXES) || f.bsActive || f.wallArmed
+         || BotSupport.inCobweb(bot) || BotSupport.inCobweb(target) || bot.isTouchingWater() || target.isBlocking()
+         || !bot.canSee(target) || Math.abs(target.getY() - bot.getY()) > 1.5 || !critJumpOk(f, bot);
+      if (blocked) {
+         if (f.spreeOn || f.closeMode != 0) {
+            endSpree(server, name, f, 20);
+         }
+
+         return false;
+      }
+
+      if (now - f.spreeLast > 2) {
+         f.spreeCmd = "";
+      }
+
+      f.spreeLast = now;
+      // B: backing away sideways after getting too close
+      if (f.closeMode == 2) {
+         if (dist >= PvpBotMod.TOOCLOSE_BACK.value || now - f.closeStart > 30) {
+            endSpree(server, name, f, 0);
+            f.closeNext = now + 40;
+            maybeAim(server, name, f, bot, target);
+            return false;
+         }
+
+         if (bot.horizontalCollision && !f.closeFlipped) {
+            f.closeFlipped = true;
+            f.closeYaw += 180.0F;
+            BotSupport.run(server, "player " + name + " look " + String.format(Locale.ROOT, "%.1f 0", f.closeYaw));
+         }
+
+         return true;
+      }
+
+      ThreadLocalRandom r = ThreadLocalRandom.current();
+      if (!f.spreeOn) {
+         if (dist < PvpBotMod.TOOCLOSE.value && now >= f.closeNext && bot.isOnGround()) {
+            if (chance(PvpBotMod.TOOCLOSE_SPAM.value)) {
+               f.spreeOn = true;
+               f.spreeSpam = true;
+               f.spreeLeft = 99;
+               f.spreeUntil = now + 80;
+               f.spreeSide = 0;
+               flog(f, "too close: spamming crits until knocked away");
+            } else {
+               double dx = bot.getX() - target.getX();
+               double dz = bot.getZ() - target.getZ();
+               boolean alongX = Math.abs(dx) >= Math.abs(dz);
+               int sign = r.nextBoolean() ? 1 : -1;
+               double rx = alongX ? 0.0 : sign;
+               double rz = alongX ? sign : 0.0;
+               f.closeYaw = (float)Math.toDegrees(Math.atan2(-rx, rz));
+               f.closeMode = 2;
+               f.closeStart = now;
+               f.closeFlipped = false;
+               if (f.hmStage != 0) {
+                  endHitMove(server, name, f);
+               }
+
+               f.hopping = false;
+               f.crit = false;
+               BotSupport.run(server, "player " + name + " look " + String.format(Locale.ROOT, "%.1f 0", f.closeYaw));
+               BotSupport.run(server, "player " + name + " move");
+               BotSupport.run(server, "player " + name + " move forward");
+               BotSupport.run(server, "player " + name + " sprint");
+               flog(f, "too close: backing away sideways");
+               return true;
+            }
+         } else if (now >= f.spreeNext && dist > PvpBotMod.SPREE_STOP.value && dist <= 5.0) {
+            boolean arm = false;
+            if (f.lastLanded != f.spreeSeenLand) {
+               if (now - f.lastLanded > 8) {
+                  f.spreeSeenLand = f.lastLanded;
+               } else if (Math.hypot(f.tvx, f.tvz) > 0.08) {
+                  f.spreeSeenLand = f.lastLanded;
+                  arm = chance(PvpBotMod.SPREE_KB.value);
+               }
+            }
+
+            boolean many = manyCritsTaken(f);
+            if (!arm && many && dist <= 4.0) {
+               arm = chance(40.0);
+               f.spreeNext = now + 30;
+            }
+
+            if (arm) {
+               int bonus = many ? PvpBotMod.MANYCRITS_BONUS.asInt() : 0;
+               f.spreeOn = true;
+               f.spreeSpam = false;
+               f.spreeLeft = 1 + r.nextInt(Math.max(1, PvpBotMod.SPREE_MAX.asInt())) + bonus;
+               f.spreeUntil = now + 100 + 20 * bonus;
+               f.spreeSide = r.nextBoolean() ? 1 : -1;
+               flog(f, "crit spree: " + f.spreeLeft + " crits" + (many ? " (target lands many crits)" : " after a knockback"));
+            }
+         }
+
+         if (!f.spreeOn) {
+            return false;
+         }
+      }
+
+      if (now > f.spreeUntil || f.spreeLeft <= 0) {
+         endSpree(server, name, f, 20);
+         return false;
+      }
+
+      if (f.spreeSpam) {
+         if (dist >= 2.4) {
+            endSpree(server, name, f, 20);
+            f.closeNext = now + 40;
+            return false;
+         }
+      } else if (dist <= PvpBotMod.SPREE_STOP.value) {
+         endSpree(server, name, f, 20);
+         return false;
+      }
+
+      if (f.blocking) {
+         BotSupport.run(server, "player " + name + " use");
+         f.blocking = false;
+         f.threatHold = false;
+      }
+
+      if (f.hmStage != 0) {
+         endHitMove(server, name, f);
+      }
+
+      f.hopping = false;
+      f.paused = false;
+      f.crit = false;
+      f.attackTick = -1;
+      maybeAim(server, name, f, bot, target);
+      int fwd = 0;
+      if (!f.spreeSpam) {
+         double hold = PvpBotMod.SPREE_DIST.value;
+         fwd = dist > hold + 0.3 ? 1 : (dist < hold - 0.3 ? -1 : 0);
+      }
+
+      int side = !f.spreeSpam && PvpBotMod.SPREE_STRAFE.on() ? f.spreeSide : 0;
+      String key = fwd + ":" + side;
+      if (!key.equals(f.spreeCmd)) {
+         f.spreeCmd = key;
+         BotSupport.run(server, "player " + name + " move");
+         if (fwd > 0) {
+            BotSupport.run(server, "player " + name + " move forward");
+         } else if (fwd < 0) {
+            BotSupport.run(server, "player " + name + " move backward");
+         }
+
+         if (side != 0) {
+            BotSupport.run(server, "player " + name + " move " + (side > 0 ? "left" : "right"));
+         }
+
+         f.keepMode = fwd;
+         f.strafeDir = side;
+         f.started = true;
+      }
+
+      // a sprinting hit never crits
+      f.sprintHoldUntil = now + 3;
+      if (bot.isSprinting()) {
+         BotSupport.run(server, "player " + name + " unsprint");
+         bot.setSprinting(false);
+      }
+
+      if (bot.isOnGround()) {
+         if (bot.getAttackCooldownProgress(0.5F) >= 0.45F && dist <= 4.5 && now - f.spreeJumpTick >= 6) {
+            f.spreeJumpTick = now;
+            BotSupport.run(server, "player " + name + " jump once");
+         }
+      } else if (bot.getVelocity().y < 0.0 && bot.getAttackCooldownProgress(0.5F) >= 0.95F && now >= f.flinchUntil
+         && BotSupport.reachDistance(bot, target) <= BotSupport.meleeReach()) {
+         doAttack(server, name, f, target);
+         f.attackTick = -1;
+         f.spreeLeft--;
+         if (!f.spreeSpam) {
+            f.spreeSide = r.nextBoolean() ? 1 : -1;
+         }
+
+         if (f.spreeLeft <= 0) {
+            endSpree(server, name, f, 20);
+         }
+      }
+
+      return true;
+   }
+
    static boolean finishCritStep(MinecraftServer server, String name, PvpBotMod.Fight f, ServerPlayerEntity bot, ServerPlayerEntity target, double dist) {
       ItemStack held = bot.getMainHandStack();
       if (!PvpBotMod.FINISH_CRIT.on() || healthOf(target) > PvpBotMod.FINISH_HEARTS.value * 2.0 || dist > 5.0
@@ -22945,6 +23209,7 @@ final class Gui {
       cat("Tournament", "tourtime", "tourfreeze", "tourbreak");
       cat("Crowd & Ladder", "arenacount", "crowdradius", "crowdchat", "arguechance", "arenagap", "arenaring", "specjump", "specswing", "speccheer", "cheerseconds", "arenabreak", "titleseconds");
       cat("Team Tournament");
+      cat("Crit Spree", "critspree", "critspreemax", "critspreekb", "critspreedist", "critspreestop", "critspreestrafe", "crittooclose", "closespamchance", "closebackdist", "critsmanyhits", "critsmanyseconds", "critsmanybonus");
       cat("Aim Trainer", "traindist", "trainsize", "trainspeed", "trainspread", "traintime", "trainmove", "traincount", "traincountdown", "trainbotradius", "trainbotswitch", "trainbotjump");
       cat("Kits");
       catIcon("Kits", Items.ENDER_CHEST);
@@ -23076,7 +23341,7 @@ final class Gui {
       cat("Debug", "fightlog");
       cat("Building", "chasehop", "chasehopdist", "chasehopchance", "chasehopcooldown", "healbuild", "healbuildchance", "healbuildfull", "healbuildmax", "repairseconds");
       catIcon("Building", Items.OAK_PLANKS);
-      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapmin", "stapmax", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "potiontwo", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "keeponlyweb", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
+      cat("Extras", "shieldextra", "snapstrafe", "snapstrafechance", "snapstrafemin", "snapstrafemax", "snapstrafecount", "snapstrafeback", "snapstraferange", "snapstrafecooldown", "critmisslock", "kbhold", "kbholdticks", "stap", "stapmin", "stapmax", "wtap", "wtapchance", "wtapmin", "wtapmax", "speedstrafe", "stapspace", "stapgoin", "wallpressure", "combostap", "combowdsa", "combowd", "pushchance", "pushcrit", "distancechance", "distanceextra", "dodgechance", "hitwait", "buffdist", "slowcrit", "slowspeed", "missbait", "knockcrit", "potionat", "potiontwo", "shieldalways", "shieldguard", "guardrange", "guardbait", "axemode", "axedist", "axeshield", "kbshot", "sideticks", "reposition", "repositionmin", "repositionmax", "doublecrit", "spamcrit", "keepgap", "combonoshield", "missstrafe", "calmheal", "healleadfloor", "trapcombo", "trapcooldown", "trapgapmin", "trapgapmax", "trapmaxticks", "trapplanks", "approachstrafe", "approachstrafedist", "approachstrafestop", "approachstrafechance", "approachstrafehold", "hitcrouch", "hitcrouchticks", "headwebwater", "headwebwaterticks");
       catIcon("Extras", Items.SHIELD);
       cat("Auto Survival", "survivestop", "survivelogs", "survivestone", "survivefight", "survivethreatdist", "surviveloot", "survivemobs");
       catIcon("Auto Survival", Items.IRON_PICKAXE);
@@ -23212,6 +23477,7 @@ final class Gui {
       catIcon("Mace Pressure", Items.MACE);
       catIcon("Crowd & Ladder", Items.PLAYER_HEAD);
       catIcon("Team Tournament", Items.WHITE_BANNER);
+      catIcon("Crit Spree", Items.IRON_SWORD);
       catIcon("Aim Trainer", Items.BOW);
       catIcon("Sword Tech", Items.IRON_SWORD);
       catIcon("Elytra", Items.ELYTRA);
